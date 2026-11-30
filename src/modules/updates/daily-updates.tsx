@@ -8,7 +8,7 @@ import {
   CheckCircle2,
   Circle,
 } from "lucide-react";
-import { addDays, format, isToday } from "date-fns";
+import { addDays, endOfDay, format, isToday, startOfDay } from "date-fns";
 import { vi } from "date-fns/locale";
 import { cn } from "@/lib/utils";
 import { formatDateTime } from "@/lib/format";
@@ -43,14 +43,6 @@ export function DailyUpdates() {
   const nameOf = (id: string | null) =>
     id ? profileById.get(id)?.full_name ?? profileById.get(id)?.email ?? null : null;
 
-  // Task cần theo dõi trong ngày: đang hoạt động trong tuần chứa ngày này & chưa xong.
-  const period = { mode: "week" as const, anchor: dateISO };
-  const activeTasks = useMemo(
-    () =>
-      tasks.filter((t) => t.status !== "done" && isTaskInPeriod(t, period)),
-    [tasks, dateISO], // eslint-disable-line react-hooks/exhaustive-deps
-  );
-
   // Log cập nhật mới nhất trong ngày theo từng task (logs đã sắp giảm dần).
   const updateByTask = useMemo(() => {
     const m = new Map<string, (typeof logs)[number]>();
@@ -77,18 +69,49 @@ export function DailyUpdates() {
     return m;
   }, [logs]);
 
+  // Tasks to follow on this day: active in the week containing it and not yet
+  // done by the start of the day. A task finished on (or after) this day, or
+  // one that got an update logged this day, still belongs in the report.
+  const period = { mode: "week" as const, anchor: dateISO };
+  const dayStart = startOfDay(date).getTime();
+  const activeTasks = useMemo(
+    () =>
+      tasks.filter((t) => {
+        if (updateByTask.has(t.id) || progressByTask.has(t.id)) return true;
+        if (!isTaskInPeriod(t, period)) return false;
+        if (t.status !== "done") return true;
+        const doneAt = new Date(t.completed_at ?? t.updated_at).getTime();
+        return doneAt >= dayStart;
+      }),
+    [tasks, dateISO, updateByTask, progressByTask], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+
+  /** Completion time when the task was marked done on the viewed day. */
+  const doneOnDay = (t: (typeof tasks)[number]) => {
+    if (t.status !== "done") return null;
+    const at = t.completed_at ?? t.updated_at;
+    const ms = new Date(at).getTime();
+    return ms >= dayStart && ms <= endOfDay(date).getTime() ? at : null;
+  };
+
   const rows = useMemo(() => {
-    const list = activeTasks.map((t) => ({ task: t, log: updateByTask.get(t.id) }));
+    const list = activeTasks.map((t) => ({
+      task: t,
+      log: updateByTask.get(t.id),
+      doneAt: doneOnDay(t),
+    }));
     // Việc vừa báo cáo lên đầu (mới nhất trước), việc chưa cập nhật xuống dưới.
     // sort ổn định nên nhóm chưa cập nhật giữ nguyên thứ tự sẵn có.
     return list.sort((a, b) => {
-      if (!!a.log !== !!b.log) return a.log ? -1 : 1;
-      if (a.log && b.log) return b.log.created_at.localeCompare(a.log.created_at);
+      const aAt = a.log?.created_at ?? a.doneAt;
+      const bAt = b.log?.created_at ?? b.doneAt;
+      if (!!aAt !== !!bAt) return aAt ? -1 : 1;
+      if (aAt && bAt) return bAt.localeCompare(aAt);
       return 0;
     });
-  }, [activeTasks, updateByTask]);
+  }, [activeTasks, updateByTask]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const updatedN = rows.filter((r) => r.log).length;
+  const updatedN = rows.filter((r) => r.log || r.doneAt).length;
   const isLoading = tasksLoading || logsLoading;
 
   return (
@@ -152,7 +175,7 @@ export function DailyUpdates() {
         </div>
       ) : (
         <div className="space-y-2">
-          {rows.map(({ task, log }) => {
+          {rows.map(({ task, log, doneAt }) => {
             const meta = TASK_STATUS_META[task.status];
             const content =
               typeof log?.new_value === "string" ? log.new_value : null;
@@ -160,9 +183,9 @@ export function DailyUpdates() {
             const moved = progressByTask.get(task.id);
             const delta = moved ? moved.to - moved.from : 0;
             return (
-              <Card key={task.id} className={cn(!log && "border-dashed")}>
+              <Card key={task.id} className={cn(!log && !doneAt && "border-dashed")}>
                 <CardContent className="flex items-start gap-3 p-3">
-                  {log ? (
+                  {log || doneAt ? (
                     <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
                   ) : (
                     <Circle className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground/50" />
@@ -210,6 +233,10 @@ export function DailyUpdates() {
                           {updater ? `${updater} · ` : ""}
                           {formatDateTime(log.created_at)}
                         </span>
+                      </p>
+                    ) : doneAt ? (
+                      <p className="mt-2 text-xs font-medium text-emerald-600">
+                        Hoàn thành lúc {formatDateTime(doneAt)}
                       </p>
                     ) : (
                       <p className="mt-2 text-xs font-medium text-amber-600">
