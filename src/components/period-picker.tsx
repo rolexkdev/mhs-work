@@ -16,13 +16,26 @@ import {
   shiftPeriod,
 } from "@/lib/period";
 
+const MODE_LABEL: Record<PeriodMode, string> = {
+  week: "Theo tuần",
+  month: "Theo tháng",
+  quarter: "Theo quý",
+  year: "Theo năm",
+  all: "Tất cả",
+};
+
+const ALL_MODES: PeriodMode[] = ["week", "month", "quarter", "year", "all"];
+
 /** Bộ chọn kỳ: theo tuần / tháng / quý / năm / tất cả, có nút lùi-tới và "Hiện tại". */
 export function PeriodPicker({
   value,
   onChange,
+  modes = ALL_MODES,
 }: {
   value: Period;
   onChange: (p: Period) => void;
+  /** Modes offered in the dropdown (all by default). */
+  modes?: PeriodMode[];
 }) {
   const isAll = value.mode === "all";
   return (
@@ -36,11 +49,11 @@ export function PeriodPicker({
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="week">Theo tuần</SelectItem>
-          <SelectItem value="month">Theo tháng</SelectItem>
-          <SelectItem value="quarter">Theo quý</SelectItem>
-          <SelectItem value="year">Theo năm</SelectItem>
-          <SelectItem value="all">Tất cả</SelectItem>
+          {modes.map((m) => (
+            <SelectItem key={m} value={m}>
+              {MODE_LABEL[m]}
+            </SelectItem>
+          ))}
         </SelectContent>
       </Select>
 
