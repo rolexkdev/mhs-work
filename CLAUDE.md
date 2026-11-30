@@ -16,7 +16,8 @@ Node ≥ 22 (see `.nvmrc`).
 ```bash
 npm run dev        # start dev server
 npm run build      # production build
-npm run lint       # next lint
+npm run lint       # eslint . (flat config in eslint.config.mjs)
+npm run lint:fix   # eslint . --fix
 npm run typecheck  # tsc --noEmit
 ```
 

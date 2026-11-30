@@ -55,7 +55,7 @@ const METRIC_ICON: Record<MetricKey, { icon: LucideIcon; badge: string }> = {
 };
 
 export function rowMeta(metric: MetricKey): (t: Task) => ReactNode {
-  return (t) => {
+  return function renderRowMeta(t) {
     if (metric === "onTimeRate") {
       const doneAt = completedDate(t);
       return (

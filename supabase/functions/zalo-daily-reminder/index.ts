@@ -130,7 +130,7 @@ Deno.serve(async (req) => {
         continue;
       }
       // deno-lint-ignore no-explicit-any
-      const p = (l as any).profiles as { full_name: string | null; email: string } | null;
+      const p = (l as any).profiles as { full_name: string | null; email: string } | null; // eslint-disable-line @typescript-eslint/no-explicit-any
       const name = p?.full_name?.trim().split(/\s+/).pop() ?? "bạn";
       const text = compose(
         name,
