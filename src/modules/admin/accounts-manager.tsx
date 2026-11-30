@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import {
+  Download,
   History,
   KeyRound,
   Lock,
@@ -38,6 +39,7 @@ import { AccountFormDialog } from "@/modules/admin/account-form-dialog";
 import { BulkCreateDialog } from "@/modules/admin/bulk-create-dialog";
 import { ResetPasswordDialog } from "@/modules/admin/reset-password-dialog";
 import { AccountActivitySheet } from "@/modules/admin/account-activity-sheet";
+import { ExportAccessStatsDialog } from "@/modules/admin/export-access-stats-dialog";
 
 const ROLE_BADGE: Record<AccountRow["role"], string> = {
   admin: "border-amber-200 bg-amber-50 text-amber-700",
@@ -62,6 +64,7 @@ export function AccountsManager({ currentUserId }: { currentUserId: string }) {
   const [resetting, setResetting] = useState<AccountRow | null>(null);
   const [deleting, setDeleting] = useState<AccountRow | null>(null);
   const [viewing, setViewing] = useState<AccountRow | null>(null);
+  const [exportOpen, setExportOpen] = useState(false);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -160,6 +163,14 @@ export function AccountsManager({ currentUserId }: { currentUserId: string }) {
             className="pl-9"
           />
         </div>
+        <Button
+          variant="outline"
+          className="flex-1 sm:flex-none"
+          disabled={isLoading || accounts.length === 0}
+          onClick={() => setExportOpen(true)}
+        >
+          <Download className="h-4 w-4" /> Xuất thống kê truy cập
+        </Button>
         <Button
           variant="outline"
           className="flex-1 sm:flex-none"
@@ -387,6 +398,11 @@ export function AccountsManager({ currentUserId }: { currentUserId: string }) {
         account={editing}
       />
       <BulkCreateDialog open={bulkOpen} onOpenChange={setBulkOpen} />
+      <ExportAccessStatsDialog
+        open={exportOpen}
+        onOpenChange={setExportOpen}
+        accounts={accounts}
+      />
       <ResetPasswordDialog
         open={!!resetting}
         onOpenChange={(v) => !v && setResetting(null)}
