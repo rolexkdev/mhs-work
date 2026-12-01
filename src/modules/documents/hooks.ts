@@ -58,35 +58,49 @@ export function useDocumentEvents(documentId: string | null) {
   });
 }
 
-/**
- * True when the signed-in user has role 'admin' (mirrors
- * can_manage_documents(), admin only since 0026). Per-document rights for
- * everyone else come from canUpdateDocument() in status.ts.
- * Invalidated together with the profiles list when an admin edits accounts.
- */
-export function useIsAdmin(): boolean {
-  const { data } = useQuery({
+/** Permission flags of the signed-in user, shared by the two hooks below. */
+function useCurrentPermissions() {
+  return useQuery({
     queryKey: queryKeys.currentProfile,
-    queryFn: async (): Promise<boolean> => {
+    queryFn: async () => {
       const supabase = createClient();
       const {
         data: { user },
       } = await supabase.auth.getUser();
-      if (!user) return false;
+      if (!user) return { isAdmin: false, canManageDocuments: false };
 
       const { data: profile, error } = await supabase
         .from("profiles")
-        .select("role")
+        .select("role, is_doc_manager")
         .eq("id", user.id)
         .single();
       if (error) throw error;
 
-      return profile.role === "admin";
+      const isAdmin = profile.role === "admin";
+      return {
+        isAdmin,
+        canManageDocuments: isAdmin || profile.is_doc_manager,
+      };
     },
     staleTime: 5 * 60_000,
   });
+}
 
-  return data ?? false;
+/**
+ * True when the signed-in user has role 'admin'.
+ * Invalidated together with the profiles list when an admin edits accounts.
+ */
+export function useIsAdmin(): boolean {
+  return useCurrentPermissions().data?.isAdmin ?? false;
+}
+
+/**
+ * True for admins and users flagged is_doc_manager (mirrors
+ * can_manage_documents(), 0032). Creator and sender rights per document come
+ * from canUpdateDocument() in status.ts.
+ */
+export function useCanManageDocuments(): boolean {
+  return useCurrentPermissions().data?.canManageDocuments ?? false;
 }
 
 export interface CreateDocumentInput {

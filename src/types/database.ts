@@ -28,7 +28,7 @@ export type Profile = Timestamps & {
   full_name: string | null;
   avatar_url: string | null;
   role: UserRole;
-  /** Admin can toggle this in /accounts; grants document progress actions (0017). */
+  /** Admin can toggle this in /accounts; admin rights on every document (0032). */
   is_doc_manager: boolean;
 };
 

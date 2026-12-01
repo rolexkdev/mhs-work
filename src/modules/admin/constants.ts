@@ -36,6 +36,8 @@ export type AccountRow = {
   email: string;
   fullName: string | null;
   role: UserRole;
+  /** Document manager flag (0032): admin rights on every document. */
+  isDocManager: boolean;
   avatarUrl: string | null;
   createdAt: string;
   /** null = chưa đăng nhập lần nào. */

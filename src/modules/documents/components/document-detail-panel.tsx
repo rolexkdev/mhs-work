@@ -32,7 +32,7 @@ import { useProfiles } from "@/modules/auth/use-profiles";
 import { DocumentStepper } from "@/modules/documents/components/document-stepper";
 import { DocumentRouteEditor } from "@/modules/documents/components/document-route-editor";
 import {
-  useIsAdmin,
+  useCanManageDocuments,
   useDocumentEvents,
   useUndoDocumentAction,
   type DocumentActionKey,
@@ -188,7 +188,7 @@ function latestUndoableEvent(events: DocumentEvent[]): DocumentEvent | null {
 
 /**
  * Tấm trượt bên phải: thông tin hồ sơ, lộ trình, nút thao tác tiến trình
- * (người tạo, người gửi, quản trị viên) và toàn bộ lịch sử xử lý.
+ * (người tạo, người gửi, quản lý hồ sơ, quản trị viên) và toàn bộ lịch sử xử lý.
  */
 export function DocumentDetailPanel({
   document,
@@ -202,7 +202,7 @@ export function DocumentDetailPanel({
   const { data: events = [], isLoading: eventsLoading } = useDocumentEvents(
     document?.id ?? null,
   );
-  const isAdmin = useIsAdmin();
+  const canManage = useCanManageDocuments();
   const { data: profiles = [] } = useProfiles();
   const profileName = (id: string | null) => {
     const profile = profiles.find((p) => p.id === id);
@@ -252,9 +252,9 @@ export function DocumentDetailPanel({
                 ? ["sender_confirm"]
                 : [];
 
-  // Admin, creator and sender share one rule (mirrors can_update_document).
+  // Managers, creator and sender share one rule (mirrors can_update_document).
   const canUpdate = document
-    ? canUpdateDocument(document, currentUserId, isAdmin)
+    ? canUpdateDocument(document, currentUserId, canManage)
     : false;
   const canRunActions = canUpdate;
   const showActions = canRunActions && actions.length > 0;
@@ -397,8 +397,8 @@ export function DocumentDetailPanel({
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-sm font-medium">Lộ trình</h3>
                   {/* The route is locked once done (doc_set_route, 0019). The
-                      creator, sender and admin may edit it while the route is
-                      open (0026). */}
+                      creator, sender and document managers may edit it while
+                      the route is open (0026, 0032). */}
                   {canEditRoute && !document.finished_at &&
                     status.status !== "returning" && (
                     <Button
