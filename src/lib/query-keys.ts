@@ -4,7 +4,7 @@ export const queryKeys = {
   /** Id of the signed-in user (ownership checks). */
   currentUser: ["auth", "current-user"] as const,
   profiles: ["profiles"] as const,
-  /** Profile of the signed-in user (role). */
+  /** Permission flags of the signed-in user (admin, document manager). */
   currentProfile: ["profiles", "current"] as const,
   /** Role of the signed-in user (admin / leader / member). */
   currentRole: ["profiles", "current", "role"] as const,

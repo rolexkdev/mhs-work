@@ -11,7 +11,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { friendlyError } from "@/lib/errors";
 import { useCurrentUserId } from "@/modules/auth/use-current-user";
 import {
-  useIsAdmin,
+  useCanManageDocuments,
   useDeleteDocument,
   useDocuments,
 } from "@/modules/documents/hooks";
@@ -67,7 +67,7 @@ function searchText(doc: DocumentWithSteps): string {
 export function DocumentsWorkspace() {
   const { data: documents = [], isLoading, error } = useDocuments();
   const currentUserId = useCurrentUserId();
-  const isAdmin = useIsAdmin();
+  const canManage = useCanManageDocuments();
   const deleteDocument = useDeleteDocument();
 
   const documentStatusFilter = useUiStore((s) => s.documentStatus);
@@ -218,7 +218,7 @@ export function DocumentsWorkspace() {
         <DocumentListView
           documents={filtered}
           currentUserId={currentUserId}
-          isAdmin={isAdmin}
+          canManage={canManage}
           onOpen={openDetail}
           onEdit={setEditing}
           onDelete={setPendingDelete}
