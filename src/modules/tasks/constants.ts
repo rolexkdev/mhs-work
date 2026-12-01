@@ -335,6 +335,7 @@ export const DEPARTMENTS: {
   { value: "NM Xử lý nước thải", color: "red" },
   { value: "PCCC", color: "crimson" },
   { value: "Pháp chế", color: "yellow", documentOnly: true },
+  { value: "Phát triển dự án (PTDA)", color: "blue", documentOnly: true },
 ];
 
 /** Departments a task can be assigned to (DEPARTMENTS minus the document-only ones). */
