@@ -88,6 +88,7 @@ const STATUS_OPTIONS: CellOption[] = TASK_STATUS_ORDER.map((s) => ({
 const ACCENT_CLASS: Record<TagColor, { dot: string; border: string }> = {
   gray: { dot: "bg-slate-400", border: "border-l-slate-400" },
   blue: { dot: "bg-blue-500", border: "border-l-blue-500" },
+  navy: { dot: "bg-blue-800", border: "border-l-blue-800" },
   green: { dot: "bg-emerald-500", border: "border-l-emerald-500" },
   orange: { dot: "bg-orange-500", border: "border-l-orange-500" },
   red: { dot: "bg-red-500", border: "border-l-red-500" },
