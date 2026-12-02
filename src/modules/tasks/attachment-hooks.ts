@@ -8,6 +8,7 @@ import {
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
 import { friendlyError } from "@/lib/errors";
+import { fileSizeError } from "@/lib/upload";
 import type { TaskAttachment } from "@/types/database";
 
 const BUCKET = "task-attachments";
@@ -56,6 +57,9 @@ export function useUploadAttachment(taskId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (file: File) => {
+      const sizeError = fileSizeError(file);
+      if (sizeError) throw new Error(sizeError);
+
       const supabase = createClient();
       const {
         data: { user },

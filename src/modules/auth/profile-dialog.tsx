@@ -3,7 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Camera, KeyRound, Loader2 } from "lucide-react";
+import { toast } from "sonner";
 import { initials } from "@/lib/format";
+import { fileSizeError } from "@/lib/upload";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -144,7 +146,9 @@ export function ProfileDialog({
             className="hidden"
             onChange={(e) => {
               const f = e.target.files?.[0];
-              if (f) setFile(f);
+              const sizeError = f && fileSizeError(f);
+              if (sizeError) toast.error(sizeError);
+              else if (f) setFile(f);
               e.target.value = "";
             }}
           />
