@@ -21,6 +21,7 @@ export type TagColor =
   | "gray"
   | "blue"
   | "navy"
+  | "indigo"
   | "green"
   | "orange"
   | "red"
@@ -36,6 +37,7 @@ export const TAG_COLOR_CLASS: Record<TagColor, string> = {
   gray: "bg-slate-100 text-slate-700 border-slate-200",
   blue: "bg-blue-100 text-blue-700 border-blue-200",
   navy: "bg-blue-200 text-blue-900 border-blue-400",
+  indigo: "bg-indigo-100 text-indigo-700 border-indigo-200",
   green: "bg-emerald-100 text-emerald-700 border-emerald-200",
   orange: "bg-orange-100 text-orange-700 border-orange-200",
   red: "bg-red-100 text-red-700 border-red-200",
@@ -111,6 +113,18 @@ export const TAG_ACCENT_CLASS: Record<
     header: "bg-blue-800 text-white",
     body: "bg-blue-50",
     stroke: "stroke-blue-800",
+  },
+  indigo: {
+    soft: "bg-indigo-50 border-indigo-200",
+    text: "text-indigo-800",
+    solid: "bg-indigo-500",
+    borderL: "border-l-indigo-500",
+    borderT: "border-t-indigo-500",
+    hover: "hover:border-indigo-400",
+    frame: "border-indigo-400",
+    header: "bg-indigo-600 text-white",
+    body: "bg-indigo-50",
+    stroke: "stroke-indigo-500",
   },
   green: {
     soft: "bg-emerald-50 border-emerald-200",
@@ -235,8 +249,8 @@ export const TAG_ACCENT_CLASS: Record<
 };
 
 /**
- * Colors the category color picker offers, in order. `navy` is for departments
- * only: the color check in 0031_task_categories.sql rejects it.
+ * Colors the category color picker offers, in order. `navy` and `indigo` are
+ * for departments only: the color check in 0031_task_categories.sql rejects them.
  */
 export const TAG_COLORS: TagColor[] = [
   "blue",
@@ -346,6 +360,7 @@ export const DEPARTMENTS: {
   { value: "Hạ tầng", color: "orange" },
   { value: "IT", color: "teal" },
   { value: "Kế toán", color: "sky", documentOnly: true },
+  { value: "Khách hàng", color: "indigo" },
   { value: "Môi trường", color: "navy" },
   { value: "Nguyên Vũ", color: "brown" },
   { value: "NM Cấp nước", color: "purple" },
