@@ -19,7 +19,13 @@ import { DocumentFormDialog } from "@/modules/documents/components/document-form
 import { DocumentListView } from "@/modules/documents/components/document-list-view";
 import { DocumentBoardView } from "@/modules/documents/components/document-board-view";
 import { DocumentDetailPanel } from "@/modules/documents/components/document-detail-panel";
+import { DocumentPagination } from "@/modules/documents/components/document-pagination";
 import { DocumentStats } from "@/modules/documents/components/document-stats";
+import {
+  DEFAULT_DOCUMENT_PAGE_SIZE,
+  paginateItems,
+  type DocumentPageSize,
+} from "@/modules/documents/pagination";
 import { documentStatus } from "@/modules/documents/status";
 import { useUiStore, type DocumentView } from "@/store/ui-store";
 import type { DocumentWithSteps } from "@/types/database";
@@ -84,6 +90,10 @@ export function DocumentsWorkspace() {
   const [pendingDelete, setPendingDelete] = useState<DocumentWithSteps | null>(
     null,
   );
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<DocumentPageSize>(
+    DEFAULT_DOCUMENT_PAGE_SIZE,
+  );
 
   // Open the detail panel when the URL carries ?document=<id> (shared link).
   const searchParams = useSearchParams();
@@ -138,6 +148,16 @@ export function DocumentsWorkspace() {
       return !query || searchText(doc).includes(query);
     });
   }, [documents, documentStatusFilter, documentQuery]);
+
+  // Reset to page 1 whenever the status filter or search query changes.
+  useEffect(() => {
+    setPage(1);
+  }, [documentStatusFilter, documentQuery]);
+
+  const paginated = useMemo(
+    () => paginateItems(filtered, page, pageSize),
+    [filtered, page, pageSize],
+  );
 
   if (error) {
     return (
@@ -215,14 +235,29 @@ export function DocumentsWorkspace() {
           </p>
         </div>
       ) : documentView === "list" ? (
-        <DocumentListView
-          documents={filtered}
-          currentUserId={currentUserId}
-          canManage={canManage}
-          onOpen={openDetail}
-          onEdit={setEditing}
-          onDelete={setPendingDelete}
-        />
+        <div className="space-y-3">
+          <DocumentListView
+            documents={paginated.items}
+            currentUserId={currentUserId}
+            canManage={canManage}
+            onOpen={openDetail}
+            onEdit={setEditing}
+            onDelete={setPendingDelete}
+          />
+          <DocumentPagination
+            page={paginated.page}
+            pageSize={pageSize}
+            totalItems={paginated.totalItems}
+            totalPages={paginated.totalPages}
+            startIndex={paginated.startIndex}
+            endIndex={paginated.endIndex}
+            onPageChange={setPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size);
+              setPage(1);
+            }}
+          />
+        </div>
       ) : (
         <DocumentBoardView documents={filtered} onOpen={openDetail} />
       )}
