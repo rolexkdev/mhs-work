@@ -19,22 +19,47 @@ import { DocumentFormDialog } from "@/modules/documents/components/document-form
 import { DocumentListView } from "@/modules/documents/components/document-list-view";
 import { DocumentBoardView } from "@/modules/documents/components/document-board-view";
 import { DocumentDetailPanel } from "@/modules/documents/components/document-detail-panel";
+import { DocumentPagination } from "@/modules/documents/components/document-pagination";
 import { DocumentStats } from "@/modules/documents/components/document-stats";
+import {
+  DEFAULT_DOCUMENT_PAGE_SIZE,
+  paginateItems,
+  parsePageParam,
+  parsePageSizeParam,
+  parseStatusParam,
+  type DocumentPageSize,
+} from "@/modules/documents/pagination";
 import { documentStatus } from "@/modules/documents/status";
 import { useUiStore, type DocumentView } from "@/store/ui-store";
 import type { DocumentWithSteps } from "@/types/database";
 
-/** Set or clear ?document=<id> and keep any other query params on the page. */
-function setDocumentParam(id: string | null) {
+/** Update query params in the address bar while keeping other params intact. */
+function replaceSearchParams(updates: Record<string, string | null>) {
   const params = new URLSearchParams(window.location.search);
-  if (id) params.set("document", id);
-  else params.delete("document");
+  for (const [key, value] of Object.entries(updates)) {
+    if (value) params.set(key, value);
+    else params.delete(key);
+  }
   const query = params.toString();
   window.history.replaceState(
     null,
     "",
     query ? `${window.location.pathname}?${query}` : window.location.pathname,
   );
+}
+
+/** Set or clear ?document=<id> and keep any other query params on the page. */
+function setDocumentParam(id: string | null) {
+  replaceSearchParams({ document: id });
+}
+
+/** Sync ?page and ?pageSize in the address bar; omit default values. */
+function setPaginationParams(page: number, pageSize: DocumentPageSize) {
+  replaceSearchParams({
+    page: page > 1 ? String(page) : null,
+    pageSize:
+      pageSize !== DEFAULT_DOCUMENT_PAGE_SIZE ? String(pageSize) : null,
+  });
 }
 
 /** Bỏ dấu tiếng Việt để tìm kiếm không phân biệt hoa thường và dấu. */
@@ -84,16 +109,25 @@ export function DocumentsWorkspace() {
   const [pendingDelete, setPendingDelete] = useState<DocumentWithSteps | null>(
     null,
   );
-
-  // Open the detail panel when the URL carries ?document=<id> (shared link).
   const searchParams = useSearchParams();
+  const [page, setPage] = useState(() =>
+    parsePageParam(searchParams.get("page")),
+  );
+  const [pageSize, setPageSize] = useState<DocumentPageSize>(() =>
+    parsePageSizeParam(searchParams.get("pageSize")),
+  );
+
+  // Sync detail panel, status filter, and pagination when the URL query changes.
   useEffect(() => {
     const id = searchParams.get("document");
     if (id) {
       setDetailId(id);
       setDetailOpen(true);
     }
-  }, [searchParams]);
+    setDocumentStatus(parseStatusParam(searchParams.get("status")));
+    setPage(parsePageParam(searchParams.get("page")));
+    setPageSize(parsePageSizeParam(searchParams.get("pageSize")));
+  }, [searchParams, setDocumentStatus]);
 
   // Lấy lại từ danh sách mỗi lần render để tấm chi tiết luôn hiện dữ liệu mới
   // sau khi query được invalidate.
@@ -139,6 +173,46 @@ export function DocumentsWorkspace() {
     });
   }, [documents, documentStatusFilter, documentQuery]);
 
+  function handlePageChange(nextPage: number) {
+    setPage(nextPage);
+    setPaginationParams(nextPage, pageSize);
+  }
+
+  function handlePageSizeChange(nextSize: DocumentPageSize) {
+    setPageSize(nextSize);
+    setPage(1);
+    setPaginationParams(1, nextSize);
+  }
+
+  function handleStatusChange(nextStatus: typeof documentStatusFilter) {
+    setDocumentStatus(nextStatus);
+    setPage(1);
+    replaceSearchParams({
+      status: nextStatus,
+      page: null,
+      pageSize:
+        pageSize !== DEFAULT_DOCUMENT_PAGE_SIZE ? String(pageSize) : null,
+    });
+  }
+
+  function handleQueryChange(nextQuery: string) {
+    setDocumentQuery(nextQuery);
+    setPage(1);
+    setPaginationParams(1, pageSize);
+  }
+
+  const paginated = useMemo(
+    () => paginateItems(filtered, page, pageSize),
+    [filtered, page, pageSize],
+  );
+
+  // Clamp ?page in the URL once data has loaded (e.g. after deleting the last item on a page).
+  useEffect(() => {
+    if (isLoading || paginated.page === page) return;
+    setPage(paginated.page);
+    setPaginationParams(paginated.page, pageSize);
+  }, [isLoading, page, paginated.page, pageSize]);
+
   if (error) {
     return (
       <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-6 text-sm text-destructive">
@@ -159,7 +233,7 @@ export function DocumentsWorkspace() {
         <DocumentStats
           documents={documents}
           status={documentStatusFilter}
-          onStatusChange={setDocumentStatus}
+          onStatusChange={handleStatusChange}
         />
       )}
 
@@ -186,7 +260,7 @@ export function DocumentsWorkspace() {
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={documentQuery}
-            onChange={(e) => setDocumentQuery(e.target.value)}
+            onChange={(e) => handleQueryChange(e.target.value)}
             placeholder="Tìm theo tên hồ sơ, người gửi hoặc phòng ban đang giữ..."
             className="pl-9"
           />
@@ -215,14 +289,26 @@ export function DocumentsWorkspace() {
           </p>
         </div>
       ) : documentView === "list" ? (
-        <DocumentListView
-          documents={filtered}
-          currentUserId={currentUserId}
-          canManage={canManage}
-          onOpen={openDetail}
-          onEdit={setEditing}
-          onDelete={setPendingDelete}
-        />
+        <div className="space-y-3">
+          <DocumentListView
+            documents={paginated.items}
+            currentUserId={currentUserId}
+            canManage={canManage}
+            onOpen={openDetail}
+            onEdit={setEditing}
+            onDelete={setPendingDelete}
+          />
+          <DocumentPagination
+            page={paginated.page}
+            pageSize={pageSize}
+            totalItems={paginated.totalItems}
+            totalPages={paginated.totalPages}
+            startIndex={paginated.startIndex}
+            endIndex={paginated.endIndex}
+            onPageChange={handlePageChange}
+            onPageSizeChange={handlePageSizeChange}
+          />
+        </div>
       ) : (
         <DocumentBoardView documents={filtered} onOpen={openDetail} />
       )}
