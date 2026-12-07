@@ -11,8 +11,16 @@ import {
   Pencil,
   Trash2,
   EyeOff,
+  Copy,
+  ExternalLink,
 } from "lucide-react";
+import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { dueLabel, formatDate } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { EditableTitle, InlineDateCell } from "@/components/inline-edit-cells";
@@ -288,9 +296,9 @@ export function TaskListView({
     "170px", // Người phụ trách
     "160px", // Trạng thái
     "90px", // Tiến độ
-    "120px", // Ngày bắt đầu
-    "120px", // Ngày kết thúc
-    "minmax(170px,1fr)", // Báo cáo mới nhất
+    "105px", // Ngày bắt đầu
+    "105px", // Ngày kết thúc
+    "minmax(240px,1.3fr)", // Báo cáo mới nhất
     "44px", // actions
   ]
     .filter(Boolean)
@@ -526,6 +534,7 @@ export function TaskListView({
                       {/* Báo cáo mới nhất */}
                       <LatestUpdateCell
                         value={t.latest_update}
+                        title={t.title}
                         onOpen={() => onOpen(t)}
                       />
 
@@ -715,48 +724,103 @@ function MobileTaskRow({
 }
 
 /**
- * Báo cáo mới nhất: người dùng hay gõ danh sách nhiều dòng ("1. ... 2. ...")
- * nên hiển thị 2 dòng đầu (giữ nguyên xuống dòng), có nút mở rộng tại chỗ để
- * đọc hết mà không phải mở panel chi tiết.
+ * Latest report: people often type multi-line lists ("1. ... 2. ..."), so the
+ * cell always shows a 2-line preview and keeps the row height fixed. Long
+ * reports open in a popover wide enough to read, instead of expanding inside
+ * the narrow column and stretching the whole row.
  */
 function LatestUpdateCell({
   value,
+  title,
   onOpen,
 }: {
   value: string | null;
+  title: string;
   onOpen: () => void;
 }) {
-  const [expanded, setExpanded] = useState(false);
+  const [open, setOpen] = useState(false);
 
   if (!value) {
     return <span className="text-xs text-muted-foreground/50">—</span>;
   }
 
   const lineCount = value.split("\n").filter((l) => l.trim()).length;
-  // Ước lượng: nhiều dòng, hoặc một dòng dài quá 2 hàng của ô ~170px.
-  const isLong = lineCount > 2 || value.length > 90;
+  // Rough guess: several lines, or one line longer than two rows of the cell.
+  const isLong = lineCount > 2 || value.length > 110;
 
-  return (
-    <div className="min-w-0">
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(value);
+      toast.success("Đã sao chép báo cáo");
+    } catch {
+      toast.error("Không sao chép được, hãy thử lại");
+    }
+  };
+
+  const preview = (
+    <span className="line-clamp-2 whitespace-pre-line break-words text-left text-xs text-muted-foreground">
+      {value}
+    </span>
+  );
+
+  if (!isLong) {
+    return (
       <button
         onClick={() => onOpen()}
-        className={cn(
-          // `line-clamp-2` tự đặt display là -webkit-box nên không kèm `block`
-          // ở đây, tránh hai utility display đè nhau.
-          "w-full whitespace-pre-line break-words text-left text-xs text-muted-foreground hover:text-foreground",
-          expanded ? "block" : "line-clamp-2",
-        )}
+        className="block min-w-0 w-full text-left hover:[&>span]:text-foreground"
       >
-        {value}
+        {preview}
       </button>
-      {isLong && (
+    );
+  }
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
         <button
-          onClick={() => setExpanded((v) => !v)}
-          className="mt-0.5 text-[11px] font-medium text-primary hover:underline"
+          className={cn(
+            "group block min-w-0 w-full text-left hover:[&>span:first-child]:text-foreground",
+            open && "[&>span:first-child]:text-foreground",
+          )}
         >
-          {expanded ? "Thu gọn" : `Xem thêm (${lineCount} dòng)`}
+          {preview}
+          <span className="mt-0.5 block text-[11px] font-medium text-primary group-hover:underline">
+            Xem thêm ({lineCount} dòng)
+          </span>
         </button>
-      )}
-    </div>
+      </PopoverTrigger>
+      <PopoverContent
+        align="end"
+        side="bottom"
+        collisionPadding={16}
+        className="flex max-h-[min(70vh,560px)] w-[min(480px,calc(100vw-32px))] flex-col p-0"
+      >
+        <div className="border-b px-4 py-3">
+          <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+            Báo cáo mới nhất
+          </p>
+          <p className="mt-0.5 line-clamp-2 text-sm font-semibold">{title}</p>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+          <p className="whitespace-pre-line break-words text-sm leading-relaxed">
+            {value}
+          </p>
+        </div>
+        <div className="flex items-center justify-end gap-2 border-t px-3 py-2">
+          <Button variant="ghost" size="sm" onClick={copy}>
+            <Copy className="h-3.5 w-3.5" /> Sao chép
+          </Button>
+          <Button
+            size="sm"
+            onClick={() => {
+              setOpen(false);
+              onOpen();
+            }}
+          >
+            <ExternalLink className="h-3.5 w-3.5" /> Mở chi tiết
+          </Button>
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }
