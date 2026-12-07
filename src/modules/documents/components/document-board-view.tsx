@@ -3,7 +3,7 @@
 import { cn } from "@/lib/utils";
 import { formatShortDateTime } from "@/lib/format";
 import {
-  DEPARTMENTS,
+  DOCUMENT_DEPARTMENTS,
   TAG_COLOR_CLASS,
 } from "@/modules/tasks/constants";
 import {
@@ -54,7 +54,7 @@ function cardTimeLine(doc: DocumentWithSteps): string {
 /**
  * Bảng theo phòng ban đang giữ: mỗi phòng ban một cột, thêm cột "Chờ bổ sung"
  * cho hồ sơ bị trả lại, "Trả người gửi" cho hồ sơ đã về KCN và "Khác" cho
- * phòng ban không còn trong DEPARTMENTS. Hồ sơ chờ nhận lại vẫn nằm ở cột
+ * phòng ban không còn trong DOCUMENT_DEPARTMENTS. Hồ sơ chờ nhận lại vẫn nằm ở cột
  * phòng ban cuối vì bản giấy còn ở đó. Chưa gửi và Hoàn thành không lên bảng.
  */
 export function DocumentBoardView({
@@ -79,9 +79,9 @@ export function DocumentBoardView({
     return key === "received_back" || key === "awaiting_sender";
   });
 
-  const departmentNames = new Set(DEPARTMENTS.map((d) => d.value));
+  const departmentNames = new Set(DOCUMENT_DEPARTMENTS.map((d) => d.value));
 
-  const columns: BoardColumn[] = DEPARTMENTS.map((department) => ({
+  const columns: BoardColumn[] = DOCUMENT_DEPARTMENTS.map((department) => ({
     key: department.value,
     label: department.value,
     badge: TAG_COLOR_CLASS[department.color],
@@ -104,7 +104,7 @@ export function DocumentBoardView({
     documents: handback,
   });
 
-  // In-progress documents held by a department no longer in DEPARTMENTS.
+  // In-progress documents held by a department no longer in DOCUMENT_DEPARTMENTS.
   const other = inProgress.filter((doc) => {
     const holder = documentStatus(doc).holder;
     return !!holder && !departmentNames.has(holder);
