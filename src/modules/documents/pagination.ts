@@ -2,6 +2,22 @@ export const DOCUMENT_PAGE_SIZES = [10, 20, 50] as const;
 export type DocumentPageSize = (typeof DOCUMENT_PAGE_SIZES)[number];
 export const DEFAULT_DOCUMENT_PAGE_SIZE: DocumentPageSize = 20;
 
+/** Parse ?page=<n> from URL search params; defaults to 1. */
+export function parsePageParam(value: string | null): number {
+  if (!value) return 1;
+  const parsed = Number.parseInt(value, 10);
+  return Number.isFinite(parsed) && parsed >= 1 ? parsed : 1;
+}
+
+/** Parse ?pageSize=<n> from URL search params; defaults to DEFAULT_DOCUMENT_PAGE_SIZE. */
+export function parsePageSizeParam(value: string | null): DocumentPageSize {
+  if (!value) return DEFAULT_DOCUMENT_PAGE_SIZE;
+  const parsed = Number.parseInt(value, 10);
+  return (DOCUMENT_PAGE_SIZES as readonly number[]).includes(parsed)
+    ? (parsed as DocumentPageSize)
+    : DEFAULT_DOCUMENT_PAGE_SIZE;
+}
+
 export interface PaginatedResult<T> {
   items: T[];
   page: number;
