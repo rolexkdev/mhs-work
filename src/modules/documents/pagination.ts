@@ -1,6 +1,11 @@
+import {
+  DOCUMENT_STATUS_ORDER,
+  type DocumentStatusKey,
+} from "@/modules/documents/status";
+
 export const DOCUMENT_PAGE_SIZES = [10, 20, 50] as const;
 export type DocumentPageSize = (typeof DOCUMENT_PAGE_SIZES)[number];
-export const DEFAULT_DOCUMENT_PAGE_SIZE: DocumentPageSize = 20;
+export const DEFAULT_DOCUMENT_PAGE_SIZE: DocumentPageSize = 10;
 
 /** Parse ?page=<n> from URL search params; defaults to 1. */
 export function parsePageParam(value: string | null): number {
@@ -16,6 +21,16 @@ export function parsePageSizeParam(value: string | null): DocumentPageSize {
   return (DOCUMENT_PAGE_SIZES as readonly number[]).includes(parsed)
     ? (parsed as DocumentPageSize)
     : DEFAULT_DOCUMENT_PAGE_SIZE;
+}
+
+/** Parse ?status=<key> from URL search params; returns null for missing or invalid values. */
+export function parseStatusParam(
+  value: string | null,
+): DocumentStatusKey | null {
+  if (!value) return null;
+  return (DOCUMENT_STATUS_ORDER as readonly string[]).includes(value)
+    ? (value as DocumentStatusKey)
+    : null;
 }
 
 export interface PaginatedResult<T> {

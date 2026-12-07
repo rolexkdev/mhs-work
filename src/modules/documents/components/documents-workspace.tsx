@@ -26,6 +26,7 @@ import {
   paginateItems,
   parsePageParam,
   parsePageSizeParam,
+  parseStatusParam,
   type DocumentPageSize,
 } from "@/modules/documents/pagination";
 import { documentStatus } from "@/modules/documents/status";
@@ -116,16 +117,17 @@ export function DocumentsWorkspace() {
     parsePageSizeParam(searchParams.get("pageSize")),
   );
 
-  // Sync detail panel and pagination when the URL query changes.
+  // Sync detail panel, status filter, and pagination when the URL query changes.
   useEffect(() => {
     const id = searchParams.get("document");
     if (id) {
       setDetailId(id);
       setDetailOpen(true);
     }
+    setDocumentStatus(parseStatusParam(searchParams.get("status")));
     setPage(parsePageParam(searchParams.get("page")));
     setPageSize(parsePageSizeParam(searchParams.get("pageSize")));
-  }, [searchParams]);
+  }, [searchParams, setDocumentStatus]);
 
   // Lấy lại từ danh sách mỗi lần render để tấm chi tiết luôn hiện dữ liệu mới
   // sau khi query được invalidate.
@@ -185,7 +187,12 @@ export function DocumentsWorkspace() {
   function handleStatusChange(nextStatus: typeof documentStatusFilter) {
     setDocumentStatus(nextStatus);
     setPage(1);
-    setPaginationParams(1, pageSize);
+    replaceSearchParams({
+      status: nextStatus,
+      page: null,
+      pageSize:
+        pageSize !== DEFAULT_DOCUMENT_PAGE_SIZE ? String(pageSize) : null,
+    });
   }
 
   function handleQueryChange(nextQuery: string) {
