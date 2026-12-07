@@ -353,9 +353,12 @@ export const DEPARTMENTS: {
   color: TagColor;
   /** Used for documents only; not offered for new tasks. */
   documentOnly?: boolean;
+  /** Used for tasks only; not offered for document routes or board columns. */
+  taskOnly?: boolean;
 }[] = [
   { value: "Ban lãnh đạo", color: "pink" },
   { value: "Cây xanh", color: "green" },
+  { value: "GMS", color: "red", documentOnly: true },
   { value: "Hành chính", color: "gray" },
   { value: "Hạ tầng", color: "orange" },
   { value: "IT", color: "teal" },
@@ -364,7 +367,7 @@ export const DEPARTMENTS: {
   { value: "Môi trường", color: "navy" },
   { value: "Nguyên Vũ", color: "brown" },
   { value: "NM Cấp nước", color: "purple" },
-  { value: "NM Xử lý nước thải", color: "red" },
+  { value: "NM Xử lý nước thải", color: "red", taskOnly: true },
   { value: "PCCC", color: "crimson" },
   { value: "Pháp chế", color: "yellow", documentOnly: true },
   { value: "Phát triển dự án (PTDA)", color: "blue", documentOnly: true },
@@ -372,6 +375,9 @@ export const DEPARTMENTS: {
 
 /** Departments a task can be assigned to (DEPARTMENTS minus the document-only ones). */
 export const TASK_DEPARTMENTS = DEPARTMENTS.filter((d) => !d.documentOnly);
+
+/** Departments offered for document routes and board columns (DEPARTMENTS minus task-only ones). */
+export const DOCUMENT_DEPARTMENTS = DEPARTMENTS.filter((d) => !d.taskOnly);
 
 /**
  * TASK_DEPARTMENTS plus the task's current department when it is a

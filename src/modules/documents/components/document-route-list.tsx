@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/select";
 import {
   DEPARTMENTS,
+  DOCUMENT_DEPARTMENTS,
   TAG_COLOR_CLASS,
   colorOf,
 } from "@/modules/tasks/constants";
@@ -61,7 +62,7 @@ export function DocumentRouteList({
             <SelectValue placeholder="Thêm phòng ban vào lộ trình" />
           </SelectTrigger>
           <SelectContent>
-            {DEPARTMENTS.map((d) => (
+            {DOCUMENT_DEPARTMENTS.map((d) => (
               <SelectItem key={d.value} value={d.value}>
                 {d.value}
               </SelectItem>
