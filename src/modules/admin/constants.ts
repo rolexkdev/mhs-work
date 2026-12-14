@@ -38,6 +38,10 @@ export type AccountRow = {
   role: UserRole;
   /** Document manager flag (0032): admin rights on every document. */
   isDocManager: boolean;
+  /** Department of the account (0033); null = none. */
+  department: string | null;
+  /** Supervisor flag (0033): notified about every department's tasks. */
+  watchAllTasks: boolean;
   avatarUrl: string | null;
   createdAt: string;
   /** null = chưa đăng nhập lần nào. */

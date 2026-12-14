@@ -83,7 +83,7 @@ export async function listAccounts(): Promise<{
   }
 
   const profileColumns =
-    "id, email, full_name, role, avatar_url, created_at, is_doc_manager" as const;
+    "id, email, full_name, role, avatar_url, created_at, is_doc_manager, department, watch_all_tasks" as const;
 
   let { data: profiles, error } = await (admin ?? caller.supabase)
     .from("profiles")
@@ -134,6 +134,8 @@ export async function listAccounts(): Promise<{
       fullName: p.full_name,
       role: p.role,
       isDocManager: p.is_doc_manager,
+      department: p.department,
+      watchAllTasks: p.watch_all_tasks,
       avatarUrl: p.avatar_url,
       createdAt: p.created_at,
       lastSignInAt: authById.get(p.id)?.lastSignInAt ?? null,
@@ -154,6 +156,7 @@ async function createOne(
     fullName: string;
     email: string;
     role: UserRole;
+    department?: string | null;
     password?: string;
   },
 ): Promise<{ error?: string }> {
@@ -190,6 +193,8 @@ async function createOne(
         email,
         full_name: fullName,
         role: input.role,
+        // Free text like tasks.department; an empty value means none.
+        department: input.department?.trim() || null,
       },
       { onConflict: "id" },
     );
@@ -202,6 +207,7 @@ export async function createAccount(input: {
   fullName: string;
   email: string;
   role: UserRole;
+  department?: string | null;
   password?: string;
 }): Promise<{ error?: string }> {
   const guard = await requireAdmin();
@@ -248,6 +254,8 @@ export async function updateAccount(input: {
   fullName: string;
   role: UserRole;
   isDocManager: boolean;
+  department: string | null;
+  watchAllTasks: boolean;
 }): Promise<{ error?: string }> {
   const caller = await requireAdminCaller();
   if (!caller.ok) return { error: caller.error };
@@ -271,14 +279,17 @@ export async function updateAccount(input: {
     // profiles_admin_all and guard_profile_protected_columns allow admins.
   }
 
-  // Role and is_doc_manager are guarded by guard_profile_protected_columns:
-  // the trigger also rejects changes by anyone but admins at the DB level.
+  // Role, is_doc_manager, department and watch_all_tasks are guarded by
+  // guard_profile_protected_columns: the trigger also rejects changes by
+  // anyone but admins at the DB level.
   const { error } = await (admin ?? caller.supabase)
     .from("profiles")
     .update({
       full_name: fullName,
       role: input.role,
       is_doc_manager: input.isDocManager,
+      department: input.department?.trim() || null,
+      watch_all_tasks: input.watchAllTasks,
     })
     .eq("id", input.userId);
 

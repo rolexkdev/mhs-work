@@ -51,6 +51,7 @@ export function useCreateAccount() {
       fullName: string;
       email: string;
       role: UserRole;
+      department?: string | null;
       password?: string;
     }) => {
       const res = await createAccount(input);
@@ -91,6 +92,8 @@ export function useUpdateAccount() {
       fullName: string;
       role: UserRole;
       isDocManager: boolean;
+      department: string | null;
+      watchAllTasks: boolean;
     }) => {
       const res = await updateAccount(input);
       if (res.error) throw new Error(res.error);

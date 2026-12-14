@@ -26,7 +26,11 @@ import {
   type AccountRow,
 } from "@/modules/admin/constants";
 import { useCreateAccount, useUpdateAccount } from "@/modules/admin/hooks";
+import { DEPARTMENTS } from "@/modules/tasks/constants";
 import type { UserRole } from "@/types/database";
+
+/** Select value for "no department" (Radix Select has no empty value). */
+const NO_DEPT = "__none__";
 
 export function AccountFormDialog({
   open,
@@ -46,6 +50,8 @@ export function AccountFormDialog({
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<UserRole>("member");
   const [isDocManager, setIsDocManager] = useState(false);
+  const [department, setDepartment] = useState(NO_DEPT);
+  const [watchAllTasks, setWatchAllTasks] = useState(false);
   const [password, setPassword] = useState(DEFAULT_PASSWORD);
 
   useEffect(() => {
@@ -54,14 +60,23 @@ export function AccountFormDialog({
     setEmail(account?.email ?? "");
     setRole(account?.role ?? "member");
     setIsDocManager(account?.isDocManager ?? false);
+    setDepartment(account?.department ?? NO_DEPT);
+    setWatchAllTasks(account?.watchAllTasks ?? false);
     setPassword(DEFAULT_PASSWORD);
   }, [open, account]);
 
   const pending = createAccount.isPending || updateAccount.isPending;
 
+  // Keeps a department that is no longer in the list selectable.
+  const departmentOptions =
+    department === NO_DEPT || DEPARTMENTS.some((d) => d.value === department)
+      ? DEPARTMENTS.map((d) => d.value)
+      : [...DEPARTMENTS.map((d) => d.value), department];
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!fullName.trim()) return;
+    const dept = department === NO_DEPT ? null : department;
 
     if (isEdit && account) {
       await updateAccount.mutateAsync({
@@ -69,12 +84,15 @@ export function AccountFormDialog({
         fullName: fullName.trim(),
         role,
         isDocManager,
+        department: dept,
+        watchAllTasks,
       });
     } else {
       await createAccount.mutateAsync({
         fullName: fullName.trim(),
         email: email.trim(),
         role,
+        department: dept,
         password,
       });
     }
@@ -145,6 +163,47 @@ export function AccountFormDialog({
               {ROLE_OPTIONS.find((r) => r.value === role)?.hint}
             </p>
           </div>
+
+          <div className="space-y-1.5">
+            <Label>Phòng ban</Label>
+            <Select value={department} onValueChange={setDepartment}>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={NO_DEPT}>Chưa có phòng ban</SelectItem>
+                {departmentOptions.map((d) => (
+                  <SelectItem key={d} value={d}>
+                    {d}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">
+              Nhận thông báo về mọi thay đổi và bình luận trong công việc của
+              phòng này.
+            </p>
+          </div>
+
+          {isEdit && (
+            <div className="flex items-start gap-2.5 rounded-md border p-3.5">
+              <Checkbox
+                id="a-watch-all"
+                checked={watchAllTasks}
+                onCheckedChange={(v) => setWatchAllTasks(v === true)}
+                className="mt-0.5"
+              />
+              <div className="space-y-1">
+                <Label htmlFor="a-watch-all" className="cursor-pointer text-sm">
+                  Theo dõi tất cả phòng ban
+                </Label>
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  Dành cho cấp quản lý: nhận thông báo về mọi thay đổi và bình
+                  luận của tất cả công việc, không phân biệt phòng ban.
+                </p>
+              </div>
+            </div>
+          )}
 
           {isEdit && (
             <div className="flex items-start gap-2.5 rounded-md border p-3.5">

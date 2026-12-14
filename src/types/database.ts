@@ -30,6 +30,10 @@ export type Profile = Timestamps & {
   role: UserRole;
   /** Admin can toggle this in /accounts; admin rights on every document (0032). */
   is_doc_manager: boolean;
+  /** Same values as tasks.department; admins set it in /accounts (0033). */
+  department: string | null;
+  /** Supervisor: notified about every department's tasks (0033). */
+  watch_all_tasks: boolean;
 };
 
 export type Meeting = Timestamps & {
@@ -172,7 +176,29 @@ export type UserActivity = Timestamps & {
 };
 
 /** In-app notification for the bell (0025). Written by DB triggers only. */
-export type NotificationKind = "assigned" | "comment" | "due_date";
+export type NotificationKind =
+  | "assigned"
+  | "comment"
+  | "due_date"
+  | "update"
+  | "created"
+  | "unassigned"
+  | "deleted"
+  | "restored"
+  /** Not about one task: task_id is null. */
+  | "category_deleted";
+
+/** Other fields an 'update' notification can list in `data.fields` (0033). */
+export type NotificationField =
+  | "title"
+  | "description"
+  | "note"
+  | "category"
+  | "start_date"
+  | "department"
+  | "priority"
+  | "recurrence"
+  | "meeting";
 
 export type AppNotification = Timestamps & {
   id: string;
@@ -186,6 +212,24 @@ export type AppNotification = Timestamps & {
     due_date?: string | null;
     old_due_date?: string | null;
     comment?: string;
+    /** Department of the task (0033). */
+    department?: string | null;
+    /**
+     * 'assigned' and 'created': the people added to the task (0033; absent on
+     * older rows). 'unassigned': the people removed.
+     */
+    assignee_ids?: string[];
+    /** 'category_deleted': its name and how many tasks lost it. */
+    category?: string;
+    task_count?: number;
+    /** 'update' only: each pair is present when that field changed. */
+    old_status?: TaskStatus;
+    status?: TaskStatus;
+    old_progress?: number;
+    progress?: number;
+    latest_update?: string;
+    /** 'update' only: the other fields that were edited. */
+    fields?: NotificationField[];
   };
   read_at: string | null;
 };
@@ -288,7 +332,13 @@ export interface Database {
         Row: Row<Profile>;
         Insert: Insert<
           Profile,
-          "created_at" | "full_name" | "avatar_url" | "role" | "is_doc_manager"
+          | "created_at"
+          | "full_name"
+          | "avatar_url"
+          | "role"
+          | "is_doc_manager"
+          | "department"
+          | "watch_all_tasks"
         >;
         Update: Update<Profile>;
         Relationships: Rel[];
