@@ -7,7 +7,9 @@ import { queryKeys } from "@/lib/query-keys";
 import { friendlyError } from "@/lib/errors";
 import type { AppNotification } from "@/types/database";
 
-const LIMIT = 30;
+// Department members and supervisors are told about every task they follow
+// (0033), not only their own, so keep a longer list.
+const LIMIT = 50;
 
 /** Latest notifications of the signed-in user (RLS returns only their own). */
 export function useNotifications() {

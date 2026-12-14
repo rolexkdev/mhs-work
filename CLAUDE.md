@@ -110,9 +110,23 @@ Follow [Conventional Commits](https://www.conventionalcommits.org/):
   `deleted_at` / `deleted_by`. Every task query must filter `deleted_at is null`
   (`useTasks` does unless `withDeleted`). Only admins can restore (`task_restore`) from
   `/tasks/trash` or hard-delete (RLS allows DELETE for admins on trashed tasks only).
-- Bell notifications (0025) are written only by DB triggers on `tasks` (assigned,
-  due date changed) and `task_comments` (comment), for users in `assignee_ids` other
-  than the actor. Add a new kind by extending those triggers and the `kind` check.
+- Bell notifications (0025) are written only by DB triggers on `tasks` and
+  `task_comments`, never for the actor. Since 0033 every kind goes to the task's
+  watchers (`task_watchers()`): its assignees, every account whose
+  `profiles.department` equals `tasks.department`, and every account with
+  `profiles.watch_all_tasks` (supervisors). Only admins set those two profile columns,
+  in `/accounts`. Kinds: `created`, `assigned` / `unassigned` (`data.assignee_ids` =
+  who was added / removed; removed people are told too), `due_date`, `comment`,
+  `deleted` / `restored` (trash), and `update` (status, `manual_progress`,
+  `latest_update`, or the fields listed in `data.fields`: title, description, note,
+  category, start date, department, priority, recurrence, meeting). An unread `update`
+  row is updated in place when the same person edits the same task again within 10
+  minutes, because several fields auto-save while typing. `category_deleted` is the
+  only kind without a task: deleting a category that still has tasks writes one row
+  per watcher of that department (trigger on `task_categories`), and the per-task
+  `update` is skipped; deleting a meeting is silent. Add a new kind by extending those
+  triggers and the `kind` check. Renaming a department must
+  also update `profiles.department`.
 - Meetings are epics (0027): a meeting groups tasks through `tasks.meeting_id` (one
   meeting per task). Any authenticated user can create and update meetings; only admins
   delete. Linking and unlinking tasks are plain `tasks` updates, and `log_task_change`

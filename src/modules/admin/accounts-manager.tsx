@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import {
   Download,
+  Eye,
   FileCheck,
   History,
   KeyRound,
@@ -31,6 +32,11 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ROLE_LABEL, type AccountRow } from "@/modules/admin/constants";
+import {
+  DEPARTMENTS,
+  TAG_COLOR_CLASS,
+  colorOf,
+} from "@/modules/tasks/constants";
 import {
   useAccounts,
   useDeleteAccount,
@@ -61,6 +67,32 @@ function DocManagerBadge() {
   );
 }
 
+/** Supervisor flag (0033): notified about every department's tasks. */
+function WatchAllBadge() {
+  return (
+    <Badge
+      variant="outline"
+      className="gap-1 border-emerald-200 bg-emerald-50 text-emerald-700"
+    >
+      <Eye className="h-3 w-3" />
+      Theo dõi tất cả
+    </Badge>
+  );
+}
+
+function DepartmentPill({ department }: { department: string }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex rounded-md border px-2 py-0.5 text-xs font-medium",
+        TAG_COLOR_CLASS[colorOf(DEPARTMENTS, department)],
+      )}
+    >
+      {department}
+    </span>
+  );
+}
+
 function isLocked(account: AccountRow): boolean {
   if (!account.bannedUntil) return false;
   return new Date(account.bannedUntil) > new Date();
@@ -86,7 +118,8 @@ export function AccountsManager({ currentUserId }: { currentUserId: string }) {
     return accounts.filter(
       (a) =>
         a.email.toLowerCase().includes(q) ||
-        (a.fullName ?? "").toLowerCase().includes(q),
+        (a.fullName ?? "").toLowerCase().includes(q) ||
+        (a.department ?? "").toLowerCase().includes(q),
     );
   }, [accounts, search]);
 
@@ -173,7 +206,7 @@ export function AccountsManager({ currentUserId }: { currentUserId: string }) {
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Tìm theo tên hoặc email..."
+            placeholder="Tìm theo tên, email hoặc phòng ban..."
             className="pl-9"
           />
         </div>
@@ -266,7 +299,11 @@ export function AccountsManager({ currentUserId }: { currentUserId: string }) {
                       >
                         {ROLE_LABEL[account.role]}
                       </span>
+                      {account.department && (
+                        <DepartmentPill department={account.department} />
+                      )}
                       {account.isDocManager && <DocManagerBadge />}
+                      {account.watchAllTasks && <WatchAllBadge />}
                       <span className="text-xs text-muted-foreground">
                         {account.lastSignInAt
                           ? `Đăng nhập ${formatDateTime(account.lastSignInAt)}`
@@ -291,13 +328,16 @@ export function AccountsManager({ currentUserId }: { currentUserId: string }) {
 
           {/* ── Máy tính: bảng đầy đủ ── */}
           <div className="hidden overflow-x-auto rounded-lg border bg-background md:block">
-            <table className="w-full min-w-[720px] text-sm">
+            <table className="w-full min-w-[860px] text-sm">
               <thead className="border-b bg-muted/40 text-xs uppercase text-muted-foreground">
                 <tr>
                   <th className="px-4 py-2.5 text-left font-medium">
                     Nhân viên
                   </th>
                   <th className="px-4 py-2.5 text-left font-medium">Vai trò</th>
+                  <th className="px-4 py-2.5 text-left font-medium">
+                    Phòng ban
+                  </th>
                   <th className="px-4 py-2.5 text-left font-medium">
                     Đăng nhập gần nhất
                   </th>
@@ -368,7 +408,18 @@ export function AccountsManager({ currentUserId }: { currentUserId: string }) {
                             {ROLE_LABEL[account.role]}
                           </span>
                           {account.isDocManager && <DocManagerBadge />}
+                          {account.watchAllTasks && <WatchAllBadge />}
                         </div>
+                      </td>
+
+                      <td className="px-4 py-2.5">
+                        {account.department ? (
+                          <DepartmentPill department={account.department} />
+                        ) : (
+                          <span className="text-xs italic text-muted-foreground">
+                            Chưa có
+                          </span>
+                        )}
                       </td>
 
                       <td className="px-4 py-2.5 text-muted-foreground">
@@ -395,7 +446,7 @@ export function AccountsManager({ currentUserId }: { currentUserId: string }) {
                 {filtered.length === 0 && (
                   <tr>
                     <td
-                      colSpan={5}
+                      colSpan={6}
                       className="px-4 py-12 text-center text-sm text-muted-foreground"
                     >
                       Không tìm thấy tài khoản nào khớp &ldquo;{search}&rdquo;.

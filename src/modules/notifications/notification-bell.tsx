@@ -4,7 +4,19 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatDistanceToNow } from "date-fns";
 import { vi } from "date-fns/locale";
-import { Bell, CalendarClock, CheckCheck, MessageSquare, UserPlus } from "lucide-react";
+import {
+  Bell,
+  CalendarClock,
+  CheckCheck,
+  FolderX,
+  MessageSquare,
+  Plus,
+  Trash2,
+  TrendingUp,
+  Undo2,
+  UserMinus,
+  UserPlus,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatDate, initials } from "@/lib/format";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -15,37 +27,187 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useProfiles } from "@/modules/auth/use-profiles";
+import { statusLabelPlain } from "@/modules/tasks/constants";
 import {
   useMarkNotificationsRead,
   useNotifications,
 } from "@/modules/notifications/hooks";
-import type { AppNotification, NotificationKind } from "@/types/database";
+import type {
+  AppNotification,
+  NotificationField,
+  NotificationKind,
+} from "@/types/database";
 
 const KIND_ICON: Record<NotificationKind, typeof Bell> = {
   assigned: UserPlus,
   comment: MessageSquare,
   due_date: CalendarClock,
+  update: TrendingUp,
+  created: Plus,
+  unassigned: UserMinus,
+  deleted: Trash2,
+  restored: Undo2,
+  category_deleted: FolderX,
 };
 
-function describe(n: AppNotification) {
+/** Labels of `data.fields`, in the order they are listed. */
+const FIELD_LABEL: Record<NotificationField, string> = {
+  title: "tiêu đề",
+  description: "mô tả",
+  note: "ghi chú",
+  category: "hạng mục",
+  start_date: "ngày bắt đầu",
+  department: "phòng ban",
+  priority: "độ ưu tiên",
+  recurrence: "lặp lại",
+  meeting: "cuộc họp",
+};
+const FIELD_ORDER = Object.keys(FIELD_LABEL) as NotificationField[];
+
+function Quote({ text }: { text: string }) {
+  return (
+    <span className="mt-0.5 line-clamp-2 block italic">“{text}”</span>
+  );
+}
+
+/**
+ * 'update' notification: status, progress, latest report and the other
+ * edited fields, whichever changed. Rows folded by the trigger can end where
+ * they started, so a pair with equal values is skipped.
+ */
+function describeUpdate(n: AppNotification, title: React.ReactNode) {
+  const d = n.data;
+  const statusChanged = !!d.status && d.status !== d.old_status;
+  const progressChanged =
+    typeof d.progress === "number" && d.progress !== d.old_progress;
+  const report = d.latest_update && <Quote text={d.latest_update} />;
+  const fields = FIELD_ORDER.filter((f) => d.fields?.includes(f));
+
+  if (statusChanged && d.status === "done") {
+    return (
+      <>
+        đã hoàn thành {title}
+        {report}
+      </>
+    );
+  }
+
+  const changes: string[] = [];
+  if (progressChanged) {
+    changes.push(
+      typeof d.old_progress === "number"
+        ? `Tiến độ ${d.old_progress}% → ${d.progress}%`
+        : `Tiến độ ${d.progress}%`,
+    );
+  }
+  if (statusChanged && d.status) {
+    changes.push(`Trạng thái: ${statusLabelPlain(d.status)}`);
+  }
+  // Only other fields were edited: name them in the sentence itself.
+  const onlyFields = changes.length === 0 && !report && fields.length > 0;
+  if (fields.length > 0 && !onlyFields) {
+    changes.push(`Sửa ${fields.map((f) => FIELD_LABEL[f]).join(", ")}`);
+  }
+
+  return (
+    <>
+      {onlyFields
+        ? `đã sửa ${fields.map((f) => FIELD_LABEL[f]).join(", ")} của`
+        : changes.length === 0 && report
+          ? "đã cập nhật báo cáo"
+          : "đã cập nhật"}{" "}
+      {title}
+      {changes.length > 0 && (
+        <span className="mt-0.5 block text-foreground">
+          {changes.join(" · ")}
+        </span>
+      )}
+      {report}
+    </>
+  );
+}
+
+function describe(n: AppNotification, nameOf: (id: string) => string) {
   const title = <b className="font-medium text-foreground">{n.data.title ?? "một công việc"}</b>;
+  const due = n.data.due_date && <> · hạn {formatDate(n.data.due_date)}</>;
+  /** Names of the listed people, without the person who did it. */
+  const namesOf = (ids: string[]) => {
+    const others = ids.filter((id) => id !== n.actor_id);
+    return others.length === 0 ? null : (
+      <span className="text-foreground">{others.map(nameOf).join(", ")}</span>
+    );
+  };
   switch (n.kind) {
-    case "assigned":
+    case "created": {
+      const assignees = namesOf(n.data.assignee_ids ?? []);
       return (
         <>
-          đã giao cho bạn {title}
-          {n.data.due_date && <> · hạn {formatDate(n.data.due_date)}</>}
+          đã tạo công việc {title}
+          {assignees && <> · giao cho {assignees}</>}
+          {due}
+        </>
+      );
+    }
+    case "assigned": {
+      const added = n.data.assignee_ids;
+      // Rows written before 0033 have no list and only went to the assignee.
+      if (!added || added.includes(n.user_id)) {
+        return (
+          <>
+            đã giao cho bạn {title}
+            {due}
+          </>
+        );
+      }
+      // Department colleagues and supervisors: say who got the task.
+      const assignees = namesOf(added);
+      return assignees ? (
+        <>
+          đã giao {title} cho {assignees}
+          {due}
+        </>
+      ) : (
+        <>
+          đã nhận {title}
+          {due}
+        </>
+      );
+    }
+    case "unassigned": {
+      const removed = n.data.assignee_ids ?? [];
+      if (removed.includes(n.user_id)) return <>đã bỏ bạn khỏi {title}</>;
+      const people = namesOf(removed);
+      return people ? (
+        <>
+          đã bỏ {people} khỏi {title}
+        </>
+      ) : (
+        <>đã thôi phụ trách {title}</>
+      );
+    }
+    case "deleted":
+      return <>đã chuyển {title} vào thùng rác</>;
+    case "restored":
+      return <>đã khôi phục {title} từ thùng rác</>;
+    case "category_deleted":
+      return (
+        <>
+          đã xoá hạng mục{" "}
+          <b className="font-medium text-foreground">
+            {n.data.category ?? ""}
+          </b>
+          {!!n.data.task_count && (
+            <span className="mt-0.5 block">
+              {n.data.task_count} công việc chuyển về chưa phân loại
+            </span>
+          )}
         </>
       );
     case "comment":
       return (
         <>
           đã bình luận trong {title}
-          {n.data.comment && (
-            <span className="mt-0.5 line-clamp-2 block italic">
-              “{n.data.comment}”
-            </span>
-          )}
+          {n.data.comment && <Quote text={n.data.comment} />}
         </>
       );
     case "due_date":
@@ -57,6 +219,8 @@ function describe(n: AppNotification) {
       ) : (
         <>đã bỏ hạn chót của {title}</>
       );
+    case "update":
+      return describeUpdate(n, title);
   }
 }
 
@@ -84,7 +248,17 @@ export function NotificationBell({
   function openNotification(n: AppNotification) {
     if (!n.read_at) markRead.mutate([n.id]);
     setOpen(false);
-    if (n.task_id) router.push(`/tasks?task=${n.task_id}`);
+    if (n.kind === "category_deleted") {
+      // Its tasks are now the uncategorised ones of that department.
+      if (n.data.department) {
+        router.push(
+          `/tasks?category=${encodeURIComponent(`none:${n.data.department}`)}`,
+        );
+      }
+    } else if (n.task_id && n.kind !== "deleted") {
+      // A trashed task is no longer in the lists, so there is nothing to open.
+      router.push(`/tasks?task=${n.task_id}`);
+    }
   }
 
   return (
@@ -157,12 +331,16 @@ export function NotificationBell({
                     </span>
                     <span className="min-w-0 flex-1 text-xs leading-relaxed text-muted-foreground">
                       <span className="font-medium text-foreground">{name}</span>{" "}
-                      {describe(n)}
+                      {describe(n, (id) => {
+                        const p = profileOf(id);
+                        return p?.full_name ?? p?.email ?? "ai đó";
+                      })}
                       <span className="mt-0.5 block text-[11px]">
                         {formatDistanceToNow(new Date(n.created_at), {
                           addSuffix: true,
                           locale: vi,
                         })}
+                        {n.data.department && <> · {n.data.department}</>}
                       </span>
                     </span>
                     {!n.read_at && (
