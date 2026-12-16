@@ -237,8 +237,8 @@ export function TaskDetailPanel({
           </div>
         ) : (
           <div className="flex h-full flex-col">
-            {/* Header — chừa 3rem bên phải cho nút đóng của tấm trượt */}
-            <div className="flex items-center gap-2 border-b px-4 py-3 pr-12 sm:px-5">
+            {/* Header — reserve 4rem on the right for SheetContent's close button (right-4 w-9 = 3.25rem) and center with top-4 h-9 */}
+            <div className="flex min-h-[4.25rem] items-center gap-2 border-b py-3 pl-4 pr-16 sm:pl-5">
               <Button
                 variant={isDone ? "secondary" : "outline"}
                 size="sm"
