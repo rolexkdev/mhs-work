@@ -7,6 +7,7 @@ import {
   Eye,
   Loader,
   PauseCircle,
+  Pin,
   type LucideIcon,
 } from "lucide-react";
 import { SheetDescription, SheetTitle } from "@/components/ui/sheet";
@@ -24,6 +25,7 @@ import type { Task, TaskStatus } from "@/types/database";
  * the dashboard sheets. Literal class names so Tailwind can see them.
  */
 export const STATUS_BADGE: Record<TaskStatus, { icon: LucideIcon; badge: string }> = {
+  pending: { icon: Pin, badge: "bg-purple-500 text-white" },
   todo: { icon: Circle, badge: "bg-slate-500 text-white" },
   in_progress: { icon: Loader, badge: "bg-blue-500 text-white" },
   blocked: { icon: PauseCircle, badge: "bg-orange-500 text-white" },

@@ -13,7 +13,13 @@ export type MeetingItemStatus = "open" | "in_progress" | "done";
 
 export type TaskPriority = "low" | "medium" | "high" | "urgent";
 
-export type TaskStatus = "todo" | "in_progress" | "review" | "done" | "blocked";
+export type TaskStatus =
+  | "pending"
+  | "todo"
+  | "in_progress"
+  | "review"
+  | "done"
+  | "blocked";
 
 type Timestamps = {
   created_at: string;
@@ -110,7 +116,7 @@ export type Task = Timestamps & {
   updated_at: string;
 };
 
-export type TaskRecurrence = "none" | "daily" | "weekly";
+export type TaskRecurrence = "none" | "daily" | "weekly" | "monthly";
 
 /** Category (Hạng mục) of a department; leaders and admins manage them (0031). */
 export type TaskCategory = Timestamps & {

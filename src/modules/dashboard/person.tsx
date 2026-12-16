@@ -458,7 +458,7 @@ export function TaskRows({
               >
                 {doneAt
                   ? formatDate(doneAt.toISOString())
-                  : dueLabel(t.due_date).text}
+                  : dueLabel(t.due_date, { done: t.status === "pending" }).text}
               </span>
             )}
           </>

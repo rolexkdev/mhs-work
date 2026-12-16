@@ -111,6 +111,7 @@ Deno.serve(async (req) => {
       .select("id, title, status, due_date, assignee_ids, manual_progress")
       .overlaps("assignee_ids", ids)
       .neq("status", "done")
+      .neq("status", "pending")
       .is("deleted_at", null);
     if (taskErr) throw taskErr;
 

@@ -111,6 +111,7 @@ const ACCENT_CLASS: Record<TagColor, { dot: string; border: string }> = {
 };
 
 const STATUS_BORDER: Record<TaskStatus, string> = {
+  pending: "border-l-purple-500",
   todo: "border-l-slate-400",
   in_progress: "border-l-blue-500",
   blocked: "border-l-orange-500",
@@ -429,7 +430,9 @@ export function TaskListView({
               {!isCollapsed &&
                 g.tasks.map((t) => {
                   const isDone = t.status === "done";
-                  const due = dueLabel(t.due_date, { done: isDone });
+                  const due = dueLabel(t.due_date, {
+                    done: isDone || t.status === "pending",
+                  });
                   return (
                     <div
                       key={t.id}
@@ -614,7 +617,7 @@ function MobileTaskRow({
   onUnlinkMeeting?: () => void;
 }) {
   const isDone = t.status === "done";
-  const due = dueLabel(t.due_date, { done: isDone });
+  const due = dueLabel(t.due_date, { done: isDone || t.status === "pending" });
   const status = TASK_STATUS_META[t.status];
   const deptColor = t.department ? colorOf(DEPARTMENTS, t.department) : null;
 

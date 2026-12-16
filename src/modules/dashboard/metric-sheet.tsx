@@ -97,7 +97,9 @@ export function rowMeta(metric: MetricKey): (t: Task) => ReactNode {
           late ? "font-medium text-red-600" : "text-muted-foreground",
         )}
       >
-        {dueLabel(t.due_date).text}
+        {dueLabel(t.due_date, {
+          done: t.status === "done" || t.status === "pending",
+        }).text}
       </span>
     );
   };
