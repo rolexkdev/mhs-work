@@ -306,6 +306,11 @@ export function nextCategoryColor(existing: { color: string }[]): TagColor {
 // Lưu ý: giá trị lưu trong DB vẫn là mã nội bộ (todo/in_progress/blocked/done);
 // nhãn hiển thị theo Notion. "Đang trễ hạn" được suy ra từ Ngày kết thúc.
 export const TASK_STATUS_META: Record<TaskStatus, Meta> = {
+  pending: {
+    label: "📌 Cần xử lý sau",
+    badge: "bg-purple-100 text-purple-700 border-purple-200",
+    dot: "bg-purple-500",
+  },
   todo: {
     label: "✏️ Chưa bắt đầu",
     badge: "bg-slate-100 text-slate-700 border-slate-200",
@@ -338,8 +343,9 @@ export function statusLabelPlain(status: TaskStatus): string {
   return TASK_STATUS_META[status].label.replace(/^\S+\s+/, "");
 }
 
-/** Thứ tự trạng thái hiển thị (Chưa bắt đầu → Đang làm → Dừng → Chờ duyệt → Xong). */
+/** Thứ tự trạng thái hiển thị (Cần xử lý sau → Chưa bắt đầu → Đang làm → Dừng → Chờ duyệt → Xong). */
 export const TASK_STATUS_ORDER: TaskStatus[] = [
+  "pending",
   "todo",
   "in_progress",
   "blocked",

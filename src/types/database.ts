@@ -13,7 +13,13 @@ export type MeetingItemStatus = "open" | "in_progress" | "done";
 
 export type TaskPriority = "low" | "medium" | "high" | "urgent";
 
-export type TaskStatus = "todo" | "in_progress" | "review" | "done" | "blocked";
+export type TaskStatus =
+  | "pending"
+  | "todo"
+  | "in_progress"
+  | "review"
+  | "done"
+  | "blocked";
 
 type Timestamps = {
   created_at: string;

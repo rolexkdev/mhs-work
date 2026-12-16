@@ -77,7 +77,14 @@ type Stats = {
 };
 
 function statsOf(tasks: Task[]): Stats {
-  const byStatus = { todo: 0, in_progress: 0, blocked: 0, review: 0, done: 0 };
+  const byStatus: Record<TaskStatus, number> = {
+    pending: 0,
+    todo: 0,
+    in_progress: 0,
+    blocked: 0,
+    review: 0,
+    done: 0,
+  };
   let overdue = 0;
   for (const t of tasks) {
     byStatus[t.status] += 1;
@@ -324,6 +331,12 @@ const STAT_STYLE: Record<StatKey, StatStyle> = {
     badge: "bg-primary text-primary-foreground",
     value: "text-primary",
   },
+  pending: {
+    label: statusLabelPlain("pending"),
+    ...STATUS_BADGE.pending,
+    tile: "border-purple-200 bg-purple-50 hover:border-purple-400",
+    value: "text-purple-700",
+  },
   todo: {
     label: statusLabelPlain("todo"),
     ...STATUS_BADGE.todo,
@@ -385,7 +398,7 @@ function SummaryStrip({
   onOpen: (key: StatKey) => void;
 }) {
   return (
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7">
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-8">
       {STAT_ORDER.map((key) => {
         const style = STAT_STYLE[key];
         const Icon = style.icon;

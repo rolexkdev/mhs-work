@@ -22,7 +22,9 @@ export function isTaskOverdue(
   task: { status: string; due_date: string | null },
   now: Date | number = new Date(),
 ): boolean {
-  if (task.status === "done" || !task.due_date) return false;
+  if (task.status === "done" || task.status === "pending" || !task.due_date) {
+    return false;
+  }
   return startOfDay(new Date(task.due_date)) < startOfDay(now);
 }
 
@@ -35,7 +37,9 @@ export function isTaskDueSoon(
   days = 7,
   now: Date | number = new Date(),
 ): boolean {
-  if (task.status === "done" || !task.due_date) return false;
+  if (task.status === "done" || task.status === "pending" || !task.due_date) {
+    return false;
+  }
   const today = startOfDay(now);
   const due = startOfDay(new Date(task.due_date));
   return due >= today && due <= addDays(today, days);

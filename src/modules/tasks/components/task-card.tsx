@@ -32,7 +32,9 @@ export function TaskCard({
   onClick?: () => void;
   dragging?: boolean;
 }) {
-  const due = dueLabel(task.due_date, { done: task.status === "done" });
+  const due = dueLabel(task.due_date, {
+    done: task.status === "done" || task.status === "pending",
+  });
   return (
     <div
       onClick={onClick}

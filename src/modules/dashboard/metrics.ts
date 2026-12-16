@@ -24,6 +24,7 @@ import type { Profile, Task, TaskStatus } from "@/types/database";
 
 /** Màu trạng thái dùng cho biểu đồ (SVG/inline style cần mã màu). */
 export const STATUS_COLOR: Record<TaskStatus, string> = {
+  pending: "#a855f7",
   todo: "#94a3b8",
   in_progress: "#3b82f6",
   blocked: "#f97316",
@@ -271,7 +272,7 @@ export function emptyPersonStats(
     open: [],
     completed: [],
     overdue: [],
-    byStatus: { todo: 0, in_progress: 0, blocked: 0, review: 0, done: 0 },
+    byStatus: { pending: 0, todo: 0, in_progress: 0, blocked: 0, review: 0, done: 0 },
     total: 0,
     completionRate: 0,
     onTimeRate: null,
@@ -298,6 +299,7 @@ export function personStats(scope: Scope, profiles: Profile[]): PersonStats[] {
     const overdue = open.filter((t) => isOverdue(t, now));
 
     const byStatus: Record<TaskStatus, number> = {
+      pending: 0,
       todo: 0,
       in_progress: 0,
       blocked: 0,
