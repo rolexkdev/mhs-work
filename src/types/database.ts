@@ -110,7 +110,7 @@ export type Task = Timestamps & {
   updated_at: string;
 };
 
-export type TaskRecurrence = "none" | "daily" | "weekly";
+export type TaskRecurrence = "none" | "daily" | "weekly" | "monthly";
 
 /** Category (Hạng mục) of a department; leaders and admins manage them (0031). */
 export type TaskCategory = Timestamps & {

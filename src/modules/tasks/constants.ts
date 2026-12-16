@@ -434,8 +434,14 @@ export const RECURRENCE_LABEL: Record<TaskRecurrence, string> = {
   none: "Không lặp",
   daily: "Hàng ngày",
   weekly: "Hàng tuần",
+  monthly: "Hàng tháng",
 };
-export const RECURRENCE_ORDER: TaskRecurrence[] = ["none", "daily", "weekly"];
+export const RECURRENCE_ORDER: TaskRecurrence[] = [
+  "none",
+  "daily",
+  "weekly",
+  "monthly",
+];
 
 export const MEETING_STATUS_META: Record<MeetingStatus, Meta> = {
   planned: {
