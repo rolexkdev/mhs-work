@@ -44,6 +44,9 @@ export function MentionTextarea({
 }) {
   const { data: profiles = [] } = useProfiles();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const scrollActiveRef = useRef(false);
+  const [contentEl, setContentEl] = useState<HTMLDivElement | null>(null);
   const trackedRef = useRef<Map<string, MentionEntry>>(new Map());
   const [trigger, setTrigger] = useState<{ start: number; query: string } | null>(
     null,
@@ -75,6 +78,32 @@ export function MentionTextarea({
   const clampedIndex = candidates.length
     ? Math.min(activeIndex, candidates.length - 1)
     : 0;
+
+  // Keep the keyboard-highlighted option visible in long lists.
+  useEffect(() => {
+    if (!open || !scrollActiveRef.current) return;
+    scrollActiveRef.current = false;
+    const item = listRef.current?.children[clampedIndex] as
+      | HTMLElement
+      | undefined;
+    item?.scrollIntoView({ block: "nearest" });
+  }, [open, clampedIndex]);
+
+  // The popover is portaled outside the task detail sheet, so the sheet's
+  // dialog scroll lock (a document-level listener) would cancel wheel and
+  // touch scrolling on it. Stop those native events on the popover element
+  // itself before they reach document (React's delegated onWheel runs on
+  // document and cannot stop sibling document listeners).
+  useEffect(() => {
+    if (!contentEl) return;
+    const stop = (e: Event) => e.stopPropagation();
+    contentEl.addEventListener("wheel", stop, { passive: true });
+    contentEl.addEventListener("touchmove", stop, { passive: true });
+    return () => {
+      contentEl.removeEventListener("wheel", stop);
+      contentEl.removeEventListener("touchmove", stop);
+    };
+  }, [contentEl]);
 
   function emit(nextText: string) {
     const ids = extractMentionedIds(nextText, trackedRef.current.values());
@@ -116,11 +145,13 @@ export function MentionTextarea({
     if (open) {
       if (e.key === "ArrowDown") {
         e.preventDefault();
+        scrollActiveRef.current = true;
         setActiveIndex((i) => (i + 1) % candidates.length);
         return;
       }
       if (e.key === "ArrowUp") {
         e.preventDefault();
+        scrollActiveRef.current = true;
         setActiveIndex((i) => (i - 1 + candidates.length) % candidates.length);
         return;
       }
@@ -174,13 +205,14 @@ export function MentionTextarea({
         />
       </PopoverAnchor>
       <PopoverContent
+        ref={setContentEl}
         align="start"
         side="top"
         sideOffset={4}
         onOpenAutoFocus={(e) => e.preventDefault()}
-        className="w-64 p-1"
+        className="pointer-events-auto w-64 p-1"
       >
-        <ul className="max-h-52 overflow-y-auto" role="listbox">
+        <ul ref={listRef} className="max-h-52 overflow-y-auto" role="listbox">
           {candidates.map((p, idx) => {
             const name = mentionDisplayName(p);
             const active = idx === clampedIndex;
