@@ -60,15 +60,27 @@ export function useComments(taskId: string | null) {
 export function useAddComment(taskId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (content: string) => {
+    mutationFn: async ({
+      content,
+      parentId = null,
+      mentionedIds = [],
+    }: {
+      content: string;
+      parentId?: string | null;
+      mentionedIds?: string[];
+    }) => {
       const supabase = createClient();
       const {
         data: { user },
       } = await supabase.auth.getUser();
       if (!user) throw new Error("Chưa đăng nhập");
-      const { error } = await supabase
-        .from("task_comments")
-        .insert({ task_id: taskId, user_id: user.id, content });
+      const { error } = await supabase.from("task_comments").insert({
+        task_id: taskId,
+        user_id: user.id,
+        content,
+        parent_id: parentId,
+        mentioned_ids: mentionedIds,
+      });
       if (error) throw error;
     },
     onSuccess: () => {
@@ -81,11 +93,19 @@ export function useAddComment(taskId: string) {
 export function useUpdateComment(taskId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ id, content }: { id: string; content: string }) => {
+    mutationFn: async ({
+      id,
+      content,
+      mentionedIds,
+    }: {
+      id: string;
+      content: string;
+      mentionedIds: string[];
+    }) => {
       const supabase = createClient();
       const { error } = await supabase
         .from("task_comments")
-        .update({ content })
+        .update({ content, mentioned_ids: mentionedIds })
         .eq("id", id);
       if (error) throw error;
     },
@@ -101,10 +121,9 @@ export function useDeleteComment(taskId: string) {
   return useMutation({
     mutationFn: async (id: string) => {
       const supabase = createClient();
-      const { error } = await supabase
-        .from("task_comments")
-        .delete()
-        .eq("id", id);
+      const { error } = await supabase.rpc("comment_delete", {
+        p_comment_id: id,
+      });
       if (error) throw error;
     },
     onSuccess: () => {

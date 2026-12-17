@@ -250,14 +250,22 @@ export function TaskFormDialog({
                   <FieldLabel>Trạng thái</FieldLabel>
                   <Select
                     value={status}
-                    onValueChange={(v) => setStatus(v as Task["status"])}
+                    onValueChange={(v) => {
+                      if (v !== "review") setStatus(v as Task["status"]);
+                    }}
                   >
                     <SelectTrigger>
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      {TASK_STATUS_ORDER.map((s) => (
-                        <SelectItem key={s} value={s}>
+                      {TASK_STATUS_ORDER.filter(
+                        (s) => s !== "review" || status === "review",
+                      ).map((s) => (
+                        <SelectItem
+                          key={s}
+                          value={s}
+                          disabled={s === "review"}
+                        >
                           {TASK_STATUS_META[s].label}
                         </SelectItem>
                       ))}

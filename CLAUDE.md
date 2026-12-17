@@ -126,7 +126,24 @@ Follow [Conventional Commits](https://www.conventionalcommits.org/):
   per watcher of that department (trigger on `task_categories`), and the per-task
   `update` is skipped; deleting a meeting is silent. Add a new kind by extending those
   triggers and the `kind` check. Renaming a department must
-  also update `profiles.department`.
+  also update `profiles.department`. Since 0035 there are also `mention`, `reply`,
+  `review_request`, `review_approved` and `review_returned`; each person gets at most
+  one row per action, by priority review_* > mention > reply > comment / update. The
+  review RPCs set the transaction-local `app.notify_skip_user` so the other triggers
+  skip the person who gets the review_* row.
+- Comments (0035): one level of replies (`task_comments.parent_id` must point at a
+  top-level comment) and mentions (`mentioned_ids`, picked with `@` in
+  `mention-textarea.tsx`; editing notifies only newly added ids). Deletes go only
+  through the `comment_delete` RPC (the direct DELETE policy was dropped): a
+  top-level comment with replies becomes a placeholder (`deleted_at`, empty content,
+  edit history removed), and the placeholder goes with its last reply.
+- Review requests (0035): `task_review_requests` holds one reviewer per request
+  (`pending` / `approved` / `returned` / `cancelled`). Status `review` is set only by
+  `review_request_send` (every UI path to "Chờ duyệt" opens `review-dialog.tsx`; the
+  task form does not offer it). `review_approve` and `review_return` (reason required,
+  posted as a comment mentioning the requester) are allowed for the reviewer and
+  admins, and both set the task back to `in_progress`. Leaving `review` any other way,
+  or trashing the task, cancels the pending request.
 - Meetings are epics (0027): a meeting groups tasks through `tasks.meeting_id` (one
   meeting per task). Any authenticated user can create and update meetings; only admins
   delete. Linking and unlinking tasks are plain `tasks` updates, and `log_task_change`

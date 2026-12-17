@@ -44,6 +44,7 @@ export function RealtimeSync() {
           qc.invalidateQueries({ queryKey: ["meeting-task-counts"] });
           qc.invalidateQueries({ queryKey: ["task-logs"] }); // task đổi → có log mới
           qc.invalidateQueries({ queryKey: ["daily-updates"] });
+          qc.invalidateQueries({ queryKey: queryKeys.myPendingReviews });
         },
       )
       .on(
@@ -70,6 +71,15 @@ export function RealtimeSync() {
         (payload) => {
           const id = taskIdFrom(payload);
           if (id) qc.invalidateQueries({ queryKey: queryKeys.taskComments(id) });
+        },
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "task_review_requests" },
+        (payload) => {
+          const id = taskIdFrom(payload);
+          if (id) qc.invalidateQueries({ queryKey: queryKeys.taskReview(id) });
+          qc.invalidateQueries({ queryKey: queryKeys.myPendingReviews });
         },
       )
       .on(

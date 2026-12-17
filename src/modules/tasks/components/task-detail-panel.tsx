@@ -14,12 +14,13 @@ import {
   Plus,
   Loader2,
   Download,
-  Send,
   RefreshCw,
   History,
   Repeat,
   Link2,
   FolderOpen,
+  Eye,
+  RotateCcw,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -64,23 +65,17 @@ import {
   useToggleChecklist,
   useDeleteChecklist,
 } from "@/modules/tasks/checklist-hooks";
+import { CommentSection } from "@/modules/tasks/components/comment-section";
+import { ReviewDialog } from "@/modules/tasks/components/review-dialog";
+import { ReturnDialog } from "@/modules/tasks/components/return-dialog";
 import {
-  useComments,
-  useAddComment,
-  useUpdateComment,
-  useDeleteComment,
-  useCommentEdits,
-} from "@/modules/tasks/comment-hooks";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { DATE_RANGE_ERROR, isDateRangeValid } from "@/modules/tasks/dates";
+  useApproveReview,
+  useTaskPendingReview,
+} from "@/modules/tasks/review-hooks";
 import { useCurrentUserId } from "@/modules/auth/use-current-user";
 import { useIsAdmin } from "@/modules/documents/hooks";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { DATE_RANGE_ERROR, isDateRangeValid } from "@/modules/tasks/dates";
 import {
   useAttachments,
   useUploadAttachment,
@@ -98,7 +93,6 @@ import type {
   Meeting,
   Task,
   TaskAttachment,
-  TaskComment,
   TaskLog,
   TaskStatus,
   TaskPriority,
@@ -140,12 +134,18 @@ export function TaskDetailPanel({
 }) {
   const { data: task } = useTask(taskId);
   const { data: profiles = [] } = useProfiles();
+  const { data: pendingReview } = useTaskPendingReview(task?.id ?? null);
+  const approveReview = useApproveReview();
+  const userId = useCurrentUserId();
+  const isAdmin = useIsAdmin();
   const update = useUpdateTask();
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [latestUpdate, setLatestUpdate] = useState("");
   const [note, setNote] = useState("");
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [returnOpen, setReturnOpen] = useState(false);
   // Target meeting waiting for confirmation when the task is already in another.
   const [pendingMeetingId, setPendingMeetingId] = useState<string | null>(null);
   const loadedId = useRef<string | null>(null);
@@ -256,6 +256,17 @@ export function TaskDetailPanel({
                   {isDone ? "Đã hoàn thành" : "Đánh dấu hoàn thành"}
                 </span>
               </Button>
+              {!task.deleted_at && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="shrink-0"
+                  onClick={() => setReviewOpen(true)}
+                >
+                  <Eye className="h-4 w-4 shrink-0" />
+                  <span className="hidden sm:inline">Gửi duyệt</span>
+                </Button>
+              )}
               {update.isPending && (
                 <span className="flex items-center gap-1 text-xs text-muted-foreground">
                   <Loader2 className="h-3 w-3 animate-spin" />
@@ -319,6 +330,60 @@ export function TaskDetailPanel({
                 className="w-full resize-none overflow-hidden border-0 bg-transparent text-lg font-semibold leading-snug outline-none placeholder:text-muted-foreground"
                 placeholder="Tiêu đề công việc"
               />
+
+              {/* Pending review banner */}
+              {pendingReview && !task.deleted_at && (
+                <div className="space-y-2 rounded-lg border border-amber-300/70 bg-amber-50/70 p-3 dark:border-amber-900 dark:bg-amber-950/30">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 space-y-0.5">
+                      <p className="flex items-center gap-1.5 text-sm font-medium text-amber-900 dark:text-amber-200">
+                        <Eye className="h-4 w-4 shrink-0" />
+                        Chờ {nameOf(pendingReview.reviewer_id) ?? "người duyệt"} duyệt
+                      </p>
+                      <p className="text-xs text-amber-800/80 dark:text-amber-300/80">
+                        {nameOf(pendingReview.requester_id) ?? "Ai đó"} gửi lúc{" "}
+                        {formatDateTime(pendingReview.created_at)}
+                      </p>
+                    </div>
+                    {(pendingReview.reviewer_id === userId || isAdmin) && (
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={approveReview.isPending}
+                          onClick={() =>
+                            approveReview.mutate({
+                              requestId: pendingReview.id,
+                              taskId: task.id,
+                            })
+                          }
+                        >
+                          {approveReview.isPending ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                          )}
+                          Duyệt
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setReturnOpen(true)}
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" />
+                          Trả lại
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                  {pendingReview.note && (
+                    <p className="whitespace-pre-wrap rounded bg-background/70 px-2.5 py-1.5 text-xs text-foreground">
+                      {pendingReview.note}
+                    </p>
+                  )}
+                </div>
+              )}
 
               {/* Tiến độ báo cáo (thủ công) */}
               <div className="flex items-center gap-4 rounded-lg border bg-muted/20 p-4">
@@ -443,9 +508,13 @@ export function TaskDetailPanel({
                 <Row icon={ListChecks} label="Trạng thái">
                   <Select
                     value={task.status}
-                    onValueChange={(v) =>
-                      patch({ status: v as Task["status"] })
-                    }
+                    onValueChange={(v) => {
+                      if (v === "review") {
+                        setReviewOpen(true);
+                        return;
+                      }
+                      patch({ status: v as Task["status"] });
+                    }}
                   >
                     <SelectTrigger className="h-8">
                       <SelectValue />
@@ -604,6 +673,18 @@ export function TaskDetailPanel({
           if (pendingMeetingId) patch({ meeting_id: pendingMeetingId });
           setPendingMeetingId(null);
         }}
+      />
+      <ReviewDialog
+        taskId={task?.id ?? null}
+        taskTitle={task?.title}
+        open={reviewOpen}
+        onOpenChange={setReviewOpen}
+      />
+      <ReturnDialog
+        requestId={pendingReview?.id ?? null}
+        taskId={task?.id ?? null}
+        open={returnOpen}
+        onOpenChange={setReturnOpen}
       />
     </Sheet>
   );
@@ -1022,235 +1103,5 @@ function HistorySection({
         </ol>
       )}
     </div>
-  );
-}
-
-function CommentSection({
-  taskId,
-  nameOf,
-  avatarOf,
-}: {
-  taskId: string;
-  nameOf: (id: string | null) => string | null;
-  avatarOf: (id: string | null) => string | null;
-}) {
-  const { data: comments = [] } = useComments(taskId);
-  const add = useAddComment(taskId);
-  const update = useUpdateComment(taskId);
-  const remove = useDeleteComment(taskId);
-  const userId = useCurrentUserId();
-  const isAdmin = useIsAdmin();
-  const [text, setText] = useState("");
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [draft, setDraft] = useState("");
-  const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [historyId, setHistoryId] = useState<string | null>(null);
-
-  return (
-    <div className="space-y-3 pt-5">
-      <h3 className="text-sm font-medium">Bình luận</h3>
-
-      <div className="space-y-3">
-        {comments.map((c) => {
-          const name = nameOf(c.user_id) ?? "Người dùng";
-          const avatar = avatarOf(c.user_id);
-          const isAuthor = c.user_id === userId;
-          const editing = editingId === c.id;
-          return (
-            <div key={c.id} className="flex gap-2">
-              <Avatar className="h-7 w-7">
-                {avatar && <AvatarImage src={avatar} alt={name} />}
-                <AvatarFallback className="text-[10px]">
-                  {initials(name)}
-                </AvatarFallback>
-              </Avatar>
-              <div className="min-w-0 flex-1">
-                <p className="text-xs">
-                  <span className="font-medium">{name}</span>{" "}
-                  <span className="text-muted-foreground">
-                    · {formatDateTime(c.created_at)}
-                    {c.edited_at && (
-                      <>
-                        {" "}
-                        <button
-                          type="button"
-                          className="hover:text-foreground hover:underline"
-                          onClick={() => setHistoryId(c.id)}
-                        >
-                          (đã sửa)
-                        </button>
-                      </>
-                    )}
-                  </span>
-                  {!editing && (isAuthor || isAdmin) && (
-                    <span className="ml-2 text-muted-foreground">
-                      {isAuthor && (
-                        <button
-                          type="button"
-                          className="hover:text-foreground hover:underline"
-                          onClick={() => {
-                            setEditingId(c.id);
-                            setDraft(c.content);
-                          }}
-                        >
-                          Sửa
-                        </button>
-                      )}
-                      {isAuthor && " · "}
-                      <button
-                        type="button"
-                        className="hover:text-destructive hover:underline"
-                        onClick={() => setDeletingId(c.id)}
-                      >
-                        Xoá
-                      </button>
-                    </span>
-                  )}
-                </p>
-                {editing ? (
-                  <div className="space-y-2 pt-1">
-                    <AutoGrowTextarea
-                      value={draft}
-                      onChange={(e) => setDraft(e.target.value)}
-                      autoFocus
-                    />
-                    <div className="flex justify-end gap-2">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() => setEditingId(null)}
-                      >
-                        Huỷ
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        disabled={!draft.trim() || update.isPending}
-                        onClick={() =>
-                          update.mutate(
-                            { id: c.id, content: draft.trim() },
-                            { onSuccess: () => setEditingId(null) },
-                          )
-                        }
-                      >
-                        Lưu
-                      </Button>
-                    </div>
-                  </div>
-                ) : (
-                  <p className="whitespace-pre-wrap text-sm">{c.content}</p>
-                )}
-              </div>
-            </div>
-          );
-        })}
-        {comments.length === 0 && (
-          <p className="text-xs text-muted-foreground">
-            Chưa có bình luận. Hãy trao đổi tại đây.
-          </p>
-        )}
-      </div>
-
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (text.trim()) {
-            add.mutate(text.trim());
-            setText("");
-          }
-        }}
-        className="flex items-center gap-2"
-      >
-        <Input
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          placeholder="Thêm bình luận..."
-        />
-        <Button type="submit" size="icon" disabled={!text.trim()}>
-          <Send className="h-4 w-4" />
-        </Button>
-      </form>
-
-      <CommentHistoryDialog
-        comment={comments.find((c) => c.id === historyId) ?? null}
-        onClose={() => setHistoryId(null)}
-        nameOf={nameOf}
-      />
-      <ConfirmDialog
-        open={deletingId !== null}
-        onOpenChange={(v) => !v && setDeletingId(null)}
-        title="Xoá bình luận?"
-        description="Bình luận sẽ bị xoá vĩnh viễn."
-        confirmLabel="Xoá"
-        destructive
-        onConfirm={() => deletingId && remove.mutate(deletingId)}
-      />
-    </div>
-  );
-}
-
-/** Every version of an edited comment, newest first; visible to everyone. */
-function CommentHistoryDialog({
-  comment,
-  onClose,
-  nameOf,
-}: {
-  comment: TaskComment | null;
-  onClose: () => void;
-  nameOf: (id: string | null) => string | null;
-}) {
-  const { data: edits = [], isLoading } = useCommentEdits(
-    comment?.id ?? "",
-    !!comment,
-  );
-
-  // Each history row holds the text that was replaced; the version that
-  // replaced it was written at that row's created_at. So version i was written
-  // at edits[i-1].created_at (the first at the comment's creation), and the
-  // live text at the last edit's time.
-  const versions = comment
-    ? [
-        ...edits.map((e, i) => ({
-          id: e.id,
-          content: e.content,
-          at: i === 0 ? comment.created_at : edits[i - 1].created_at,
-        })),
-        {
-          id: "current",
-          content: comment.content,
-          at: edits.length
-            ? edits[edits.length - 1].created_at
-            : (comment.edited_at ?? comment.created_at),
-        },
-      ].reverse()
-    : [];
-
-  return (
-    <Dialog open={!!comment} onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="max-w-lg grid-cols-[minmax(0,1fr)]">
-        <DialogHeader>
-          <DialogTitle>Lịch sử chỉnh sửa</DialogTitle>
-        </DialogHeader>
-        {isLoading ? (
-          <p className="text-sm text-muted-foreground">Đang tải...</p>
-        ) : (
-          <ol className="space-y-3">
-            {versions.map((v, i) => (
-              <li key={v.id} className="rounded-md border p-3">
-                <p className="text-xs text-muted-foreground">
-                  {i === 0 ? "Hiện tại" : "Phiên bản cũ"} ·{" "}
-                  {nameOf(comment?.user_id ?? null) ?? "Người dùng"} ·{" "}
-                  {formatDateTime(v.at)}
-                </p>
-                <p className="mt-1 whitespace-pre-wrap break-words text-sm">
-                  {v.content}
-                </p>
-              </li>
-            ))}
-          </ol>
-        )}
-      </DialogContent>
-    </Dialog>
   );
 }

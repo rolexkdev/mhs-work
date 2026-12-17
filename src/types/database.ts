@@ -137,6 +137,12 @@ export type TaskComment = Timestamps & {
   content: string;
   /** Set by a trigger when the content is edited. */
   edited_at: string | null;
+  /** Top-level comment this reply belongs to (0035); null = top-level. */
+  parent_id: string | null;
+  /** User ids mentioned in this comment (0035). */
+  mentioned_ids: string[];
+  /** Soft-delete timestamp when a top-level comment still has replies (0035). */
+  deleted_at: string | null;
 };
 
 /** Previous text of an edited comment (written by a trigger). */
@@ -145,6 +151,25 @@ export type TaskCommentEdit = Timestamps & {
   comment_id: string;
   content: string;
   edited_by: string | null;
+};
+
+export type ReviewRequestStatus =
+  | "pending"
+  | "approved"
+  | "returned"
+  | "cancelled";
+
+/** Explicit review request for a task, sent to one specific reviewer (0035). */
+export type TaskReviewRequest = Timestamps & {
+  id: string;
+  task_id: string;
+  requester_id: string;
+  reviewer_id: string;
+  note: string | null;
+  status: ReviewRequestStatus;
+  reason: string | null;
+  decided_at: string | null;
+  decided_by: string | null;
 };
 
 export type TaskChecklist = Timestamps & {
@@ -192,7 +217,12 @@ export type NotificationKind =
   | "deleted"
   | "restored"
   /** Not about one task: task_id is null. */
-  | "category_deleted";
+  | "category_deleted"
+  | "mention"
+  | "reply"
+  | "review_request"
+  | "review_approved"
+  | "review_returned";
 
 /** Other fields an 'update' notification can list in `data.fields` (0033). */
 export type NotificationField =
@@ -236,6 +266,10 @@ export type AppNotification = Timestamps & {
     latest_update?: string;
     /** 'update' only: the other fields that were edited. */
     fields?: NotificationField[];
+    /** 'review_request' optional note (0035). */
+    note?: string;
+    /** 'review_returned' reason (0035). */
+    reason?: string;
   };
   read_at: string | null;
 };
@@ -428,7 +462,15 @@ export interface Database {
       };
       task_comments: {
         Row: Row<TaskComment>;
-        Insert: Insert<TaskComment, "id" | "created_at" | "edited_at">;
+        Insert: Insert<
+          TaskComment,
+          | "id"
+          | "created_at"
+          | "edited_at"
+          | "parent_id"
+          | "mentioned_ids"
+          | "deleted_at"
+        >;
         Update: Update<TaskComment>;
         Relationships: Rel[];
       };
@@ -436,6 +478,21 @@ export interface Database {
         Row: Row<TaskCommentEdit>;
         Insert: Insert<TaskCommentEdit, "id" | "created_at">;
         Update: Update<TaskCommentEdit>;
+        Relationships: Rel[];
+      };
+      task_review_requests: {
+        Row: Row<TaskReviewRequest>;
+        Insert: Insert<
+          TaskReviewRequest,
+          | "id"
+          | "created_at"
+          | "note"
+          | "status"
+          | "reason"
+          | "decided_at"
+          | "decided_by"
+        >;
+        Update: Update<TaskReviewRequest>;
         Relationships: Rel[];
       };
       task_checklists: {
@@ -533,6 +590,30 @@ export interface Database {
       // Brings a trashed task back; admin only (0024).
       task_restore: {
         Args: { p_id: string };
+        Returns: undefined;
+      };
+      // Deletes a comment; keeps a placeholder if it has replies (0035).
+      comment_delete: {
+        Args: { p_comment_id: string };
+        Returns: undefined;
+      };
+      // Sends a review request to a specific reviewer (0035).
+      review_request_send: {
+        Args: {
+          p_task_id: string;
+          p_reviewer_id: string;
+          p_note?: string | null;
+        };
+        Returns: string;
+      };
+      // Approves a pending review request (0035).
+      review_approve: {
+        Args: { p_request_id: string };
+        Returns: undefined;
+      };
+      // Returns a pending review request with a reason (0035).
+      review_return: {
+        Args: { p_request_id: string; p_reason: string };
         Returns: undefined;
       };
       can_manage_documents: {

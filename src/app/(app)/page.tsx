@@ -26,6 +26,7 @@ import {
 } from "@/modules/dashboard/metrics";
 import type { Task } from "@/types/database";
 import { OverviewView } from "@/modules/dashboard/overview-view";
+import { PendingReviewsCard } from "@/modules/dashboard/pending-reviews-card";
 import { PeopleView } from "@/modules/dashboard/people-view";
 import { CompletedView } from "@/modules/dashboard/completed-view";
 import { PersonSheet } from "@/modules/dashboard/person";
@@ -158,6 +159,14 @@ export default function DashboardPage() {
           <PeriodPicker value={period} onChange={setPeriod} />
         </div>
       </div>
+
+      {!isLoading && (
+        <PendingReviewsCard
+          tasks={allTasks}
+          nameOf={nameOf}
+          onOpenTask={openTask}
+        />
+      )}
 
       <Tabs value={view} onValueChange={changeView}>
         <TabsList className="grid h-auto w-full grid-cols-3 sm:inline-flex sm:w-auto">

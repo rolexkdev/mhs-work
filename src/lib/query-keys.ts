@@ -28,6 +28,10 @@ export const queryKeys = {
   taskComments: (taskId: string) => ["comments", taskId] as const,
   taskCommentEdits: (commentId: string) =>
     ["comments", "edits", commentId] as const,
+  /** Pending review request of one task (0035). */
+  taskReview: (taskId: string) => ["task-review", taskId] as const,
+  /** Pending review requests assigned to the signed-in user (0035). */
+  myPendingReviews: ["task-reviews", "mine"] as const,
   /** Bell notifications of the signed-in user. */
   notifications: ["notifications"] as const,
   documents: ["documents"] as const,
