@@ -56,19 +56,39 @@ export function filterMentionProfiles(
 
 /**
  * Returns unique user ids from `tracked` whose `@Name` token is still present
- * in `text`. Hand-typed `@Name` not in `tracked` is ignored.
+ * in `text` followed by a non-letter/non-digit boundary (Unicode-aware).
+ * Longer names are matched first; hand-typed `@Name` not in `tracked` is ignored.
  */
 export function extractMentionedIds(
   text: string,
   tracked: Iterable<MentionEntry>,
 ): string[] {
+  const byToken = new Map<string, string[]>();
+  for (const entry of tracked) {
+    if (!entry.name) continue;
+    const token = `@${entry.name}`;
+    const list = byToken.get(token) ?? [];
+    if (!list.includes(entry.id)) list.push(entry.id);
+    byToken.set(token, list);
+  }
+  if (byToken.size === 0 || !text) return [];
+
+  const tokens = Array.from(byToken.keys()).sort((a, b) => b.length - a.length);
+  const re = new RegExp(
+    `(?:${tokens.map(escapeRegExp).join("|")})(?![\\p{L}\\p{N}])`,
+    "gu",
+  );
+
   const ids: string[] = [];
   const seen = new Set<string>();
-  for (const entry of tracked) {
-    if (seen.has(entry.id)) continue;
-    if (entry.name && text.includes(`@${entry.name}`)) {
-      seen.add(entry.id);
-      ids.push(entry.id);
+  for (const match of text.matchAll(re)) {
+    const matchedIds = byToken.get(match[0]);
+    if (!matchedIds) continue;
+    for (const id of matchedIds) {
+      if (!seen.has(id)) {
+        seen.add(id);
+        ids.push(id);
+      }
     }
   }
   return ids;
@@ -111,7 +131,10 @@ export function splitMentionSegments(
     return [{ text: content, mentioned: false }];
   }
 
-  const re = new RegExp(`(${tokens.map(escapeRegExp).join("|")})`, "g");
+  const re = new RegExp(
+    `(${tokens.map(escapeRegExp).join("|")})(?![\\p{L}\\p{N}])`,
+    "gu",
+  );
   const parts = content.split(re);
   const tokenSet = new Set(tokens);
 

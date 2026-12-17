@@ -124,7 +124,10 @@ export function MentionTextarea({
         setActiveIndex((i) => (i - 1 + candidates.length) % candidates.length);
         return;
       }
-      if (e.key === "Enter" || e.key === "Tab") {
+      if (
+        (e.key === "Enter" || e.key === "Tab") &&
+        !e.nativeEvent.isComposing
+      ) {
         e.preventDefault();
         const picked = candidates[clampedIndex];
         if (picked) pickProfile(picked);
