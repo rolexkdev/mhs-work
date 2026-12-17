@@ -19,6 +19,8 @@ import {
   Repeat,
   Link2,
   FolderOpen,
+  Eye,
+  RotateCcw,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -64,6 +66,14 @@ import {
   useDeleteChecklist,
 } from "@/modules/tasks/checklist-hooks";
 import { CommentSection } from "@/modules/tasks/components/comment-section";
+import { ReviewDialog } from "@/modules/tasks/components/review-dialog";
+import { ReturnDialog } from "@/modules/tasks/components/return-dialog";
+import {
+  useApproveReview,
+  useTaskPendingReview,
+} from "@/modules/tasks/review-hooks";
+import { useCurrentUserId } from "@/modules/auth/use-current-user";
+import { useIsAdmin } from "@/modules/documents/hooks";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { DATE_RANGE_ERROR, isDateRangeValid } from "@/modules/tasks/dates";
 import {
@@ -124,12 +134,18 @@ export function TaskDetailPanel({
 }) {
   const { data: task } = useTask(taskId);
   const { data: profiles = [] } = useProfiles();
+  const { data: pendingReview } = useTaskPendingReview(task?.id ?? null);
+  const approveReview = useApproveReview();
+  const userId = useCurrentUserId();
+  const isAdmin = useIsAdmin();
   const update = useUpdateTask();
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [latestUpdate, setLatestUpdate] = useState("");
   const [note, setNote] = useState("");
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [returnOpen, setReturnOpen] = useState(false);
   // Target meeting waiting for confirmation when the task is already in another.
   const [pendingMeetingId, setPendingMeetingId] = useState<string | null>(null);
   const loadedId = useRef<string | null>(null);
@@ -240,6 +256,17 @@ export function TaskDetailPanel({
                   {isDone ? "Đã hoàn thành" : "Đánh dấu hoàn thành"}
                 </span>
               </Button>
+              {!task.deleted_at && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="shrink-0"
+                  onClick={() => setReviewOpen(true)}
+                >
+                  <Eye className="h-4 w-4 shrink-0" />
+                  <span className="hidden sm:inline">Gửi duyệt</span>
+                </Button>
+              )}
               {update.isPending && (
                 <span className="flex items-center gap-1 text-xs text-muted-foreground">
                   <Loader2 className="h-3 w-3 animate-spin" />
@@ -303,6 +330,60 @@ export function TaskDetailPanel({
                 className="w-full resize-none overflow-hidden border-0 bg-transparent text-lg font-semibold leading-snug outline-none placeholder:text-muted-foreground"
                 placeholder="Tiêu đề công việc"
               />
+
+              {/* Pending review banner */}
+              {pendingReview && !task.deleted_at && (
+                <div className="space-y-2 rounded-lg border border-amber-300/70 bg-amber-50/70 p-3 dark:border-amber-900 dark:bg-amber-950/30">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 space-y-0.5">
+                      <p className="flex items-center gap-1.5 text-sm font-medium text-amber-900 dark:text-amber-200">
+                        <Eye className="h-4 w-4 shrink-0" />
+                        Chờ {nameOf(pendingReview.reviewer_id) ?? "người duyệt"} duyệt
+                      </p>
+                      <p className="text-xs text-amber-800/80 dark:text-amber-300/80">
+                        {nameOf(pendingReview.requester_id) ?? "Ai đó"} gửi lúc{" "}
+                        {formatDateTime(pendingReview.created_at)}
+                      </p>
+                    </div>
+                    {(pendingReview.reviewer_id === userId || isAdmin) && (
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={approveReview.isPending}
+                          onClick={() =>
+                            approveReview.mutate({
+                              requestId: pendingReview.id,
+                              taskId: task.id,
+                            })
+                          }
+                        >
+                          {approveReview.isPending ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                          )}
+                          Duyệt
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setReturnOpen(true)}
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" />
+                          Trả lại
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                  {pendingReview.note && (
+                    <p className="whitespace-pre-wrap rounded bg-background/70 px-2.5 py-1.5 text-xs text-foreground">
+                      {pendingReview.note}
+                    </p>
+                  )}
+                </div>
+              )}
 
               {/* Tiến độ báo cáo (thủ công) */}
               <div className="flex items-center gap-4 rounded-lg border bg-muted/20 p-4">
@@ -427,9 +508,13 @@ export function TaskDetailPanel({
                 <Row icon={ListChecks} label="Trạng thái">
                   <Select
                     value={task.status}
-                    onValueChange={(v) =>
-                      patch({ status: v as Task["status"] })
-                    }
+                    onValueChange={(v) => {
+                      if (v === "review") {
+                        setReviewOpen(true);
+                        return;
+                      }
+                      patch({ status: v as Task["status"] });
+                    }}
                   >
                     <SelectTrigger className="h-8">
                       <SelectValue />
@@ -588,6 +673,18 @@ export function TaskDetailPanel({
           if (pendingMeetingId) patch({ meeting_id: pendingMeetingId });
           setPendingMeetingId(null);
         }}
+      />
+      <ReviewDialog
+        taskId={task?.id ?? null}
+        taskTitle={task?.title}
+        open={reviewOpen}
+        onOpenChange={setReviewOpen}
+      />
+      <ReturnDialog
+        requestId={pendingReview?.id ?? null}
+        taskId={task?.id ?? null}
+        open={returnOpen}
+        onOpenChange={setReturnOpen}
       />
     </Sheet>
   );

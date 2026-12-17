@@ -54,6 +54,7 @@ import {
 } from "@/modules/tasks/components/task-list-view";
 import { TaskFormDialog } from "@/modules/tasks/components/task-form-dialog";
 import { TaskDetailPanel } from "@/modules/tasks/components/task-detail-panel";
+import { ReviewDialog } from "@/modules/tasks/components/review-dialog";
 import {
   CategoryOverview,
   tasksOfCategoryKey,
@@ -161,6 +162,7 @@ export function TasksWorkspace({ meetingId }: { meetingId?: string }) {
   const [openStat, setOpenStat] = useState<StatKey | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
+  const [reviewTask, setReviewTask] = useState<Task | null>(null);
   const [pendingDelete, setPendingDelete] = useState<Task | null>(null);
   const [exporting, setExporting] = useState(false);
   // Trên điện thoại các bộ lọc nằm trong một tấm kéo từ đáy, không bày ra hàng ngang.
@@ -312,9 +314,19 @@ export function TasksWorkspace({ meetingId }: { meetingId?: string }) {
     if (!v) updateUrlParams({ task: null });
   }
   function handleStatusChange(id: string, status: TaskStatus) {
+    if (status === "review") {
+      const target = tasks.find((t) => t.id === id);
+      if (target) setReviewTask(target);
+      return;
+    }
     updateTask.mutate({ id, status });
   }
   function handlePatch(id: string, patch: Partial<Task>) {
+    if (patch.status === "review") {
+      const target = tasks.find((t) => t.id === id);
+      if (target) setReviewTask(target);
+      return;
+    }
     if ("start_date" in patch || "due_date" in patch) {
       const current = tasks.find((t) => t.id === id);
       const start =
@@ -820,6 +832,12 @@ export function TasksWorkspace({ meetingId }: { meetingId?: string }) {
         />
       )}
       {!statSheetOpen && detailPanel}
+      <ReviewDialog
+        taskId={reviewTask?.id ?? null}
+        taskTitle={reviewTask?.title}
+        open={!!reviewTask}
+        onOpenChange={(v) => !v && setReviewTask(null)}
+      />
       <ConfirmDialog
         open={!!pendingDelete}
         onOpenChange={(v) => !v && setPendingDelete(null)}

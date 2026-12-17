@@ -2,6 +2,24 @@ const DETAIL_MESSAGES: Record<string, string> = {
   auth_required: "Vui lòng đăng nhập để thực hiện thao tác này.",
 };
 
+const MESSAGE_MAP: Record<string, string> = {
+  "Cannot request a review from yourself":
+    "Không thể tự gửi duyệt cho chính mình.",
+  "Reviewer is required": "Vui lòng chọn người duyệt.",
+  "Reviewer not found": "Không tìm thấy người duyệt.",
+  "Review request is no longer pending":
+    "Yêu cầu duyệt này đã được xử lý trước đó.",
+  "Not allowed to review this request":
+    "Chỉ người được gửi duyệt hoặc quản trị viên mới có thể duyệt.",
+  "Review request not found": "Không tìm thấy yêu cầu duyệt.",
+  "Return reason is required": "Vui lòng nhập lý do trả lại.",
+  "Not allowed to delete this comment":
+    "Bạn không có quyền xoá bình luận này.",
+  "Comment content cannot be empty": "Nội dung bình luận không được để trống.",
+  "Replies can only be one level deep": "Chỉ hỗ trợ trả lời một cấp.",
+  "Task not found": "Không tìm thấy công việc.",
+};
+
 /** Dịch lỗi Supabase/PostgREST sang thông báo tiếng Việt thân thiện. */
 export function friendlyError(
   e: unknown,
@@ -18,6 +36,10 @@ export function friendlyError(
 
   if (details && DETAIL_MESSAGES[details]) {
     return DETAIL_MESSAGES[details];
+  }
+
+  for (const [needle, label] of Object.entries(MESSAGE_MAP)) {
+    if (msg.includes(needle)) return label;
   }
 
   // Category unique constraint (department, lower(btrim(name))).
