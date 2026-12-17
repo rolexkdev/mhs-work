@@ -8,7 +8,8 @@
 --   * comment_delete(p_comment_id) — security definer RPC: soft-deletes a
 --     top-level comment with replies (clearing content/edits), hard-deletes
 --     otherwise, and cleans up an orphaned placeholder when its last reply
---     is removed.
+--     is removed. Drops the direct DELETE policy comments_delete_own_or_admin
+--     so deletes go only through comment_delete.
 --   * task_review_requests        — explicit review requests to one person
 --     (pending / approved / returned / cancelled), with realtime enabled.
 --   * review_request_send / review_approve / review_return — security
@@ -186,6 +187,10 @@ $$;
 revoke all on function public.comment_delete(uuid) from public, anon;
 grant execute on function public.comment_delete(uuid) to authenticated;
 
+-- Direct DELETE would cascade and wipe other people's replies; force deletes
+-- through comment_delete().
+drop policy if exists "comments_delete_own_or_admin" on public.task_comments;
+
 -- =============================================================
 -- Section 2: task_review_requests table, RLS, realtime, cancel trigger
 -- =============================================================
@@ -328,7 +333,8 @@ begin
   if new.parent_id is not null then
     select c.user_id into v_parent_author
       from public.task_comments c
-     where c.id = new.parent_id;
+     where c.id = new.parent_id
+       and c.deleted_at is null;
 
     if v_parent_author is not null
        and v_parent_author is distinct from new.user_id
