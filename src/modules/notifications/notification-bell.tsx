@@ -5,12 +5,17 @@ import { useRouter } from "next/navigation";
 import { formatDistanceToNow } from "date-fns";
 import { vi } from "date-fns/locale";
 import {
+  AtSign,
   Bell,
   CalendarClock,
   CheckCheck,
+  CheckCircle2,
+  Eye,
   FolderX,
   MessageSquare,
   Plus,
+  Reply,
+  RotateCcw,
   Trash2,
   TrendingUp,
   Undo2,
@@ -48,6 +53,11 @@ const KIND_ICON: Record<NotificationKind, typeof Bell> = {
   deleted: Trash2,
   restored: Undo2,
   category_deleted: FolderX,
+  mention: AtSign,
+  reply: Reply,
+  review_request: Eye,
+  review_approved: CheckCircle2,
+  review_returned: RotateCcw,
 };
 
 /** Labels of `data.fields`, in the order they are listed. */
@@ -208,6 +218,36 @@ function describe(n: AppNotification, nameOf: (id: string) => string) {
         <>
           đã bình luận trong {title}
           {n.data.comment && <Quote text={n.data.comment} />}
+        </>
+      );
+    case "mention":
+      return (
+        <>
+          đã nhắc đến bạn trong {title}
+          {n.data.comment && <Quote text={n.data.comment} />}
+        </>
+      );
+    case "reply":
+      return (
+        <>
+          đã trả lời bình luận của bạn trong {title}
+          {n.data.comment && <Quote text={n.data.comment} />}
+        </>
+      );
+    case "review_request":
+      return (
+        <>
+          đã gửi duyệt {title} cho bạn
+          {n.data.note && <Quote text={n.data.note} />}
+        </>
+      );
+    case "review_approved":
+      return <>đã duyệt {title}</>;
+    case "review_returned":
+      return (
+        <>
+          đã trả lại {title}
+          {n.data.reason && <Quote text={n.data.reason} />}
         </>
       );
     case "due_date":
