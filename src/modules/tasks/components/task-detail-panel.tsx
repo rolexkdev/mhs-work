@@ -73,7 +73,7 @@ import {
   useTaskPendingReview,
 } from "@/modules/tasks/review-hooks";
 import { useCurrentUserId } from "@/modules/auth/use-current-user";
-import { useIsAdmin } from "@/modules/documents/hooks";
+import { useIsAdmin, useWatchAllTasks } from "@/modules/documents/hooks";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { DATE_RANGE_ERROR, isDateRangeValid } from "@/modules/tasks/dates";
 import {
@@ -138,6 +138,7 @@ export function TaskDetailPanel({
   const approveReview = useApproveReview();
   const userId = useCurrentUserId();
   const isAdmin = useIsAdmin();
+  const watchAllTasks = useWatchAllTasks();
   const update = useUpdateTask();
 
   const [title, setTitle] = useState("");
@@ -345,7 +346,11 @@ export function TaskDetailPanel({
                         {formatDateTime(pendingReview.created_at)}
                       </p>
                     </div>
-                    {(pendingReview.reviewer_id === userId || isAdmin) && (
+                    {(pendingReview.reviewer_id === userId ||
+                      isAdmin ||
+                      (watchAllTasks &&
+                        userId !== null &&
+                        pendingReview.requester_id !== userId)) && (
                       <div className="flex shrink-0 items-center gap-1.5">
                         <Button
                           type="button"
