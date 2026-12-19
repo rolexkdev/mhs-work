@@ -41,7 +41,7 @@ only Supabase Edge Functions (`supabase/functions/`) and the Zalo proxy `zalo-br
 - Tasks are soft-deleted (0024) via the `task_trash` RPC; every task query filters `deleted_at is null`. Only admins restore or hard-delete.
 - Notifications (0025, 0033, 0035) are written only by DB triggers, never for the actor, to `task_watchers()` (assignees, same-department members, `watch_all_tasks`). New kind = extend the triggers and the `kind` check. Renaming a department must update `profiles.department`.
 - Comments (0028, 0035): one reply level, mentions in `mentioned_ids`, edit history in `task_comment_edits`; delete only via the `comment_delete` RPC.
-- Review (0035): status `review` is set only by `review_request_send` (UI: `review-dialog.tsx`); `review_approve` / `review_return` set the task back to `in_progress`; leaving `review` otherwise cancels the request.
+- Review (0035, 0036): status `review` is set only by `review_request_send` (UI: `review-dialog.tsx`); `review_approve` / `review_return` (designated reviewer, admin, or `watch_all_tasks` on others' requests) set the task back to `in_progress`; leaving `review` otherwise cancels the request.
 - Meetings are epics (0027) via `tasks.meeting_id`; only admins delete. `meeting_items` is a read-only archive.
 - Categories (0031) are per department (`task_categories`); only `is_leader_or_admin()` manages them. Task dates are validated client-side only (`src/modules/tasks/dates.ts`).
 - Documents: progress changes only via security definer RPCs (0018–0020, 0022, 0026), all requiring `can_update_document(id)`; `can_manage_documents()` = admin or `is_doc_manager` (0032). Client mirrors it with `useCanManageDocuments()` / `canUpdateDocument()`. `doc_undo` keeps no history.
