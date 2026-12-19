@@ -58,7 +58,7 @@ export function useDocumentEvents(documentId: string | null) {
   });
 }
 
-/** Permission flags of the signed-in user, shared by the two hooks below. */
+/** Permission flags of the signed-in user, shared by the hooks below. */
 function useCurrentPermissions() {
   return useQuery({
     queryKey: queryKeys.currentProfile,
@@ -67,11 +67,17 @@ function useCurrentPermissions() {
       const {
         data: { user },
       } = await supabase.auth.getUser();
-      if (!user) return { isAdmin: false, canManageDocuments: false };
+      if (!user) {
+        return {
+          isAdmin: false,
+          canManageDocuments: false,
+          watchAllTasks: false,
+        };
+      }
 
       const { data: profile, error } = await supabase
         .from("profiles")
-        .select("role, is_doc_manager")
+        .select("role, is_doc_manager, watch_all_tasks")
         .eq("id", user.id)
         .single();
       if (error) throw error;
@@ -80,6 +86,7 @@ function useCurrentPermissions() {
       return {
         isAdmin,
         canManageDocuments: isAdmin || profile.is_doc_manager,
+        watchAllTasks: profile.watch_all_tasks,
       };
     },
     staleTime: 5 * 60_000,
@@ -92,6 +99,14 @@ function useCurrentPermissions() {
  */
 export function useIsAdmin(): boolean {
   return useCurrentPermissions().data?.isAdmin ?? false;
+}
+
+/**
+ * True when the signed-in user has watch_all_tasks enabled (can follow all
+ * departments and approve/return other people's review requests, 0036).
+ */
+export function useWatchAllTasks(): boolean {
+  return useCurrentPermissions().data?.watchAllTasks ?? false;
 }
 
 /**

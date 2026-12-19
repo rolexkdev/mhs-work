@@ -198,8 +198,8 @@ export function AccountFormDialog({
                   Theo dõi tất cả phòng ban
                 </Label>
                 <p className="text-xs leading-relaxed text-muted-foreground">
-                  Dành cho cấp quản lý: nhận thông báo về mọi thay đổi và bình
-                  luận của tất cả công việc, không phân biệt phòng ban.
+                  Dành cho cấp quản lý: nhận thông báo về mọi thay đổi, bình
+                  luận và có quyền duyệt thay công việc của tất cả phòng ban.
                 </p>
               </div>
             </div>

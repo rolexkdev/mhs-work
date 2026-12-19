@@ -10,7 +10,7 @@ const MESSAGE_MAP: Record<string, string> = {
   "Review request is no longer pending":
     "Yêu cầu duyệt này đã được xử lý trước đó.",
   "Not allowed to review this request":
-    "Chỉ người được gửi duyệt hoặc quản trị viên mới có thể duyệt.",
+    "Bạn không có quyền duyệt yêu cầu này.",
   "Review request not found": "Không tìm thấy yêu cầu duyệt.",
   "Return reason is required": "Vui lòng nhập lý do trả lại.",
   "Not allowed to delete this comment":
