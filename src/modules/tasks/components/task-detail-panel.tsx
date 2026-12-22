@@ -33,7 +33,7 @@ import {
   TabsTrigger,
   TabsContent,
 } from "@/components/ui/tabs";
-import { Input } from "@/components/ui/input";
+import { DateInput, isEditingDate } from "@/components/date-input";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
@@ -229,7 +229,8 @@ export function TaskDetailPanel({
       <SheetContent
         className="overflow-y-auto p-0 sm:max-w-2xl lg:max-w-4xl"
         onEscapeKeyDown={(e) => {
-          if (editingChecklistRef.current) e.preventDefault();
+          if (editingChecklistRef.current || isEditingDate(e.target))
+            e.preventDefault();
         }}
       >
         {!task ? (
@@ -407,32 +408,24 @@ export function TaskDetailPanel({
               {/* Two columns of fields on wide screens. */}
               <div className="[&>*:last-child]:border-b-0 [&>*]:border-b lg:grid lg:grid-cols-2 lg:gap-x-8 lg:[&>*:nth-last-child(2)]:border-b-0">
                 <Row icon={CalendarDays} label="Ngày bắt đầu">
-                  <Input
-                    type="date"
+                  <DateInput
+                    key={task.id}
+                    aria-label="Ngày bắt đầu"
                     value={task.start_date ? task.start_date.slice(0, 10) : ""}
-                    onChange={(e) =>
-                      patchDate(
-                        "start_date",
-                        e.target.value
-                          ? new Date(e.target.value).toISOString()
-                          : null,
-                      )
+                    onCommit={(v) =>
+                      patchDate("start_date", v ? new Date(v).toISOString() : null)
                     }
                     className="h-8 w-44"
                   />
                 </Row>
 
                 <Row icon={CalendarClock} label="Hạn chót">
-                  <Input
-                    type="date"
+                  <DateInput
+                    key={task.id}
+                    aria-label="Hạn chót"
                     value={task.due_date ? task.due_date.slice(0, 10) : ""}
-                    onChange={(e) =>
-                      patchDate(
-                        "due_date",
-                        e.target.value
-                          ? new Date(e.target.value).toISOString()
-                          : null,
-                      )
+                    onCommit={(v) =>
+                      patchDate("due_date", v ? new Date(v).toISOString() : null)
                     }
                     className="h-8 w-44"
                   />
