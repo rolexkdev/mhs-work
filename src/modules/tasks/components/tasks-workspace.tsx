@@ -425,9 +425,9 @@ export function TasksWorkspace({ meetingId }: { meetingId?: string }) {
       <div
         ref={toolbarRef}
         className={cn(
-          "sticky top-14 z-20 -mx-4 -my-2 px-4 py-2transition-[background-color,box-shadow] sm:-mx-6 sm:px-6 md:top-0 lg:-mx-8 lg:px-8",
+          "sticky top-14 z-20 -mx-4 -my-2 px-4 py-2 transition-[background-color,box-shadow] sm:-mx-6 sm:px-6 md:top-0 lg:-mx-8 lg:px-8",
           toolbarStuck &&
-            "border-b bg-background/95 shadow-sm backdrop-blur supports-[backdrop-filter]:bg-background/85",
+            "border-b bg-background shadow-sm",
         )}
       >
       {/* ── Thanh công cụ trên điện thoại ── */}

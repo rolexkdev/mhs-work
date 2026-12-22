@@ -605,7 +605,8 @@ export function TaskDetailPanel({
 
               {/* Lý do / Ghi chú */}
               <div className="space-y-1 pt-2 lg:pt-3">
-                <label className="text-xs font-medium text-muted-foreground">
+                {/* flex like the label beside it, so both textareas line up */}
+                <label className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
                   Lý do / Ghi chú
                 </label>
                 <AutoGrowTextarea
