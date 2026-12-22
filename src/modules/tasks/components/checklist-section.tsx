@@ -54,15 +54,15 @@ function ChecklistRow({
   const editingRef = useRef(false);
   const draftRef = useRef(draft);
   draftRef.current = draft;
+  // Content when editing started; an untouched edit must not overwrite a newer value.
+  const initialContentRef = useRef(item.content);
   const latestRef = useRef({
     id: item.id,
-    content: item.content,
     onUpdate,
     onEditingChange,
   });
   latestRef.current = {
     id: item.id,
-    content: item.content,
     onUpdate,
     onEditingChange,
   };
@@ -78,10 +78,10 @@ function ChecklistRow({
       if (editingRef.current && !settledRef.current) {
         settledRef.current = true;
         editingRef.current = false;
-        const { id, content, onUpdate: save, onEditingChange: notify } =
+        const { id, onUpdate: save, onEditingChange: notify } =
           latestRef.current;
         const trimmed = draftRef.current.trim();
-        if (trimmed && trimmed !== content) {
+        if (trimmed && trimmed !== initialContentRef.current) {
           save({ id, content: trimmed });
         }
         notify(false);
@@ -92,6 +92,7 @@ function ChecklistRow({
   function startEdit() {
     settledRef.current = false;
     editingRef.current = true;
+    initialContentRef.current = item.content;
     draftRef.current = item.content;
     setDraft(item.content);
     setEditing(true);
@@ -103,7 +104,7 @@ function ChecklistRow({
     settledRef.current = true;
     editingRef.current = false;
     const trimmed = draftRef.current.trim();
-    if (trimmed && trimmed !== item.content) {
+    if (trimmed && trimmed !== initialContentRef.current) {
       onUpdate({ id: item.id, content: trimmed });
     } else {
       setDraft(item.content);
