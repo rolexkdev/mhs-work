@@ -274,6 +274,18 @@ export type AppNotification = Timestamps & {
   read_at: string | null;
 };
 
+/** A device that receives web pushes (0037). */
+export type PushSubscriptionRow = {
+  id: string;
+  user_id: string;
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+  user_agent: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
 export type DocumentEventAction =
   | "created"
   | "edit"
@@ -527,6 +539,13 @@ export interface Database {
         Update: Update<AppNotification>;
         Relationships: Rel[];
       };
+      push_subscriptions: {
+        Row: Row<PushSubscriptionRow>;
+        // Written through push_subscribe / push_unsubscribe only (0037).
+        Insert: Insert<PushSubscriptionRow, "id" | "created_at" | "updated_at" | "user_agent">;
+        Update: Update<PushSubscriptionRow>;
+        Relationships: Rel[];
+      };
       documents: {
         Row: Row<DocumentRecord>;
         // created_by and sender_id default to the caller in the database.
@@ -590,6 +609,20 @@ export interface Database {
       // Brings a trashed task back; admin only (0024).
       task_restore: {
         Args: { p_id: string };
+        Returns: undefined;
+      };
+      // Saves / forgets this device for web pushes (0037).
+      push_subscribe: {
+        Args: {
+          p_endpoint: string;
+          p_p256dh: string;
+          p_auth: string;
+          p_user_agent?: string | null;
+        };
+        Returns: undefined;
+      };
+      push_unsubscribe: {
+        Args: { p_endpoint: string };
         Returns: undefined;
       };
       // Deletes a comment; keeps a placeholder if it has replies (0035).

@@ -6,7 +6,15 @@ import type { Database } from "@/types/database";
 
 // `/opengraph-image` là ảnh xem trước link do Next sinh ra. Bot của Zalo /
 // Messenger / Teams không có phiên đăng nhập, chặn nó lại là thẻ preview trống.
-const PUBLIC_ROUTES = ["/login", "/opengraph-image"];
+// The manifest and the service worker are fetched without the session, and
+// /api/push is called by the database with its own secret (0037).
+const PUBLIC_ROUTES = [
+  "/login",
+  "/opengraph-image",
+  "/manifest.webmanifest",
+  "/sw.js",
+  "/api/push",
+];
 
 /**
  * Refresh Supabase session và bảo vệ route.
