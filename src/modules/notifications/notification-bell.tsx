@@ -33,6 +33,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useProfiles } from "@/modules/auth/use-profiles";
 import { statusLabelPlain } from "@/modules/tasks/constants";
+import { stripFormatting } from "@/modules/tasks/comment-format";
 import {
   useMarkNotificationsRead,
   useNotifications,
@@ -217,21 +218,21 @@ function describe(n: AppNotification, nameOf: (id: string) => string) {
       return (
         <>
           đã bình luận trong {title}
-          {n.data.comment && <Quote text={n.data.comment} />}
+          {n.data.comment && <Quote text={stripFormatting(n.data.comment)} />}
         </>
       );
     case "mention":
       return (
         <>
           đã nhắc đến bạn trong {title}
-          {n.data.comment && <Quote text={n.data.comment} />}
+          {n.data.comment && <Quote text={stripFormatting(n.data.comment)} />}
         </>
       );
     case "reply":
       return (
         <>
           đã trả lời bình luận của bạn trong {title}
-          {n.data.comment && <Quote text={n.data.comment} />}
+          {n.data.comment && <Quote text={stripFormatting(n.data.comment)} />}
         </>
       );
     case "review_request":

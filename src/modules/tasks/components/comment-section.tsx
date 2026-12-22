@@ -22,45 +22,10 @@ import {
   useDeleteComment,
   useUpdateComment,
 } from "@/modules/tasks/comment-hooks";
-import type { Profile, TaskComment } from "@/types/database";
+import type { TaskComment } from "@/types/database";
+import { FormattedComment } from "./formatted-comment";
 import { MentionTextarea } from "./mention-textarea";
-import {
-  mentionDisplayName,
-  splitMentionSegments,
-  type MentionEntry,
-} from "./mention-utils";
-
-function CommentText({
-  content,
-  mentionedIds,
-  profiles,
-}: {
-  content: string;
-  mentionedIds: string[];
-  profiles: Profile[];
-}) {
-  const segments = useMemo(
-    () => splitMentionSegments(content, mentionedIds, profiles),
-    [content, mentionedIds, profiles],
-  );
-
-  return (
-    <p className="whitespace-pre-wrap break-words text-sm">
-      {segments.map((seg, idx) =>
-        seg.mentioned ? (
-          <span
-            key={idx}
-            className="rounded bg-primary/10 px-1 font-medium text-primary"
-          >
-            {seg.text}
-          </span>
-        ) : (
-          <span key={idx}>{seg.text}</span>
-        ),
-      )}
-    </p>
-  );
-}
+import { mentionDisplayName, type MentionEntry } from "./mention-utils";
 
 type ReplyTarget = {
   /** Top-level comment id the reply will attach to. */
@@ -304,7 +269,7 @@ export function CommentSection({
               </div>
             </div>
           ) : (
-            <CommentText
+            <FormattedComment
               content={c.content}
               mentionedIds={c.mentioned_ids ?? []}
               profiles={profiles}
@@ -455,6 +420,7 @@ export function CommentHistoryDialog({
   onClose: () => void;
   nameOf: (id: string | null) => string | null;
 }) {
+  const { data: profiles = [] } = useProfiles();
   const { data: edits = [], isLoading } = useCommentEdits(
     comment?.id ?? "",
     !!comment,
@@ -498,9 +464,14 @@ export function CommentHistoryDialog({
                   {nameOf(comment?.user_id ?? null) ?? "Người dùng"} ·{" "}
                   {formatDateTime(v.at)}
                 </p>
-                <p className="mt-1 whitespace-pre-wrap break-words text-sm">
-                  {v.content}
-                </p>
+                <FormattedComment
+                  content={v.content}
+                  mentionedIds={
+                    i === 0 ? (comment?.mentioned_ids ?? []) : []
+                  }
+                  profiles={profiles}
+                  className="mt-1"
+                />
               </li>
             ))}
           </ol>
