@@ -177,6 +177,8 @@ export type TaskChecklist = Timestamps & {
   task_id: string;
   content: string;
   is_done: boolean;
+  /** Optional deadline (YYYY-MM-DD, 0038). */
+  due_date: string | null;
 };
 
 export type TaskAttachment = Timestamps & {
@@ -509,7 +511,10 @@ export interface Database {
       };
       task_checklists: {
         Row: Row<TaskChecklist>;
-        Insert: Insert<TaskChecklist, "id" | "created_at" | "is_done">;
+        Insert: Insert<
+          TaskChecklist,
+          "id" | "created_at" | "is_done" | "due_date"
+        >;
         Update: Update<TaskChecklist>;
         Relationships: Rel[];
       };
