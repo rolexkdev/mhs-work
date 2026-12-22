@@ -1,6 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  Bold,
+  Code,
+  Italic,
+  List,
+  ListOrdered,
+  Strikethrough,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 import { initials } from "@/lib/format";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -13,12 +21,33 @@ import {
 import { useProfiles } from "@/modules/auth/use-profiles";
 import type { Profile } from "@/types/database";
 import {
+  continueList,
+  toggleInline,
+  toggleLines,
+  type InlineFormat,
+  type LineFormat,
+  type TextEdit,
+} from "@/modules/tasks/comment-format";
+import {
   extractMentionedIds,
   filterMentionProfiles,
   findMentionTrigger,
   mentionDisplayName,
   type MentionEntry,
 } from "./mention-utils";
+
+const FORMAT_BUTTONS: {
+  format: InlineFormat | LineFormat;
+  icon: React.ElementType;
+  label: string;
+}[] = [
+  { format: "bold", icon: Bold, label: "In đậm (Ctrl+B)" },
+  { format: "italic", icon: Italic, label: "In nghiêng (Ctrl+I)" },
+  { format: "strike", icon: Strikethrough, label: "Gạch ngang" },
+  { format: "code", icon: Code, label: "Mã" },
+  { format: "bullet", icon: List, label: "Danh sách" },
+  { format: "ordered", icon: ListOrdered, label: "Danh sách đánh số" },
+];
 
 export function MentionTextarea({
   value,
@@ -141,7 +170,42 @@ export function MentionTextarea({
     });
   }
 
+  /** Replaces the text and restores the selection after React re-renders. */
+  function applyEdit(edit: TextEdit) {
+    setTrigger(null);
+    emit(edit.text);
+    requestAnimationFrame(() => {
+      const el = textareaRef.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(edit.start, edit.end);
+    });
+  }
+
+  function applyFormat(format: InlineFormat | LineFormat) {
+    const el = textareaRef.current;
+    const start = el?.selectionStart ?? value.length;
+    const end = el?.selectionEnd ?? value.length;
+    applyEdit(
+      format === "bullet" || format === "ordered"
+        ? toggleLines(value, start, end, format)
+        : toggleInline(value, start, end, format),
+    );
+  }
+
   function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
+    const mod = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey;
+    if (mod && (e.key === "b" || e.key === "B")) {
+      e.preventDefault();
+      applyFormat("bold");
+      return;
+    }
+    if (mod && (e.key === "i" || e.key === "I")) {
+      e.preventDefault();
+      applyFormat("italic");
+      return;
+    }
+
     if (open) {
       if (e.key === "ArrowDown") {
         e.preventDefault();
@@ -179,6 +243,24 @@ export function MentionTextarea({
     ) {
       e.preventDefault();
       onSubmit?.();
+      return;
+    }
+
+    // A newline inside a list item continues the list.
+    if (
+      e.key === "Enter" &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      !e.nativeEvent.isComposing
+    ) {
+      const el = e.currentTarget;
+      if (el.selectionStart === el.selectionEnd) {
+        const edit = continueList(value, el.selectionStart);
+        if (edit) {
+          e.preventDefault();
+          applyEdit(edit);
+        }
+      }
     }
   }
 
@@ -189,21 +271,41 @@ export function MentionTextarea({
         if (!v) setTrigger(null);
       }}
     >
-      <PopoverAnchor asChild>
-        <AutoGrowTextarea
-          ref={textareaRef}
-          value={value}
-          onChange={handleTextChange}
-          onKeyDown={handleKeyDown}
-          placeholder={placeholder}
-          autoFocus={autoFocus}
-          minRows={minRows}
-          className={cn(
-            "flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
-            className,
-          )}
-        />
-      </PopoverAnchor>
+      <div
+        className={cn(
+          "rounded-md border border-input bg-background ring-offset-background focus-within:ring-1 focus-within:ring-ring",
+          className,
+        )}
+      >
+        <div className="flex items-center gap-0.5 border-b px-1 py-0.5">
+          {FORMAT_BUTTONS.map(({ format, icon: Icon, label }) => (
+            <button
+              key={format}
+              type="button"
+              title={label}
+              aria-label={label}
+              // Keep focus and the selection in the textarea.
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => applyFormat(format)}
+              className="flex h-7 w-7 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+            >
+              <Icon className="h-3.5 w-3.5" />
+            </button>
+          ))}
+        </div>
+        <PopoverAnchor asChild>
+          <AutoGrowTextarea
+            ref={textareaRef}
+            value={value}
+            onChange={handleTextChange}
+            onKeyDown={handleKeyDown}
+            placeholder={placeholder}
+            autoFocus={autoFocus}
+            minRows={minRows}
+            className="flex w-full rounded-b-md border-0 bg-transparent px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+          />
+        </PopoverAnchor>
+      </div>
       <PopoverContent
         ref={setContentEl}
         align="start"

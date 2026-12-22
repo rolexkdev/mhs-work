@@ -21,6 +21,8 @@ import { LinkTasksDialog } from "@/modules/meetings/link-tasks-dialog";
 import { Button } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/client";
 import { exportWeeklyReport } from "@/lib/export-report";
+import { cn } from "@/lib/utils";
+import { useIsStuck } from "@/lib/use-is-stuck";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Select,
@@ -404,6 +406,8 @@ export function TasksWorkspace({ meetingId }: { meetingId?: string }) {
     if (scope !== "overview" || categoriesError) setOpenStat(null);
   }, [scope, categoriesError]);
 
+  const [toolbarRef, toolbarStuck] = useIsStuck<HTMLDivElement>();
+
   const detailPanel = (
     <TaskDetailPanel
       taskId={detailId}
@@ -415,6 +419,17 @@ export function TasksWorkspace({ meetingId }: { meetingId?: string }) {
 
   return (
     <div className="space-y-4">
+      {/* Toolbars stay pinned while the page scrolls: below the mobile
+          header (h-14), at the top on desktop. Negative margins span
+          app-shell's <main> padding so content does not show at the sides. */}
+      <div
+        ref={toolbarRef}
+        className={cn(
+          "sticky top-14 z-20 -mx-4 -my-2 px-4 py-2 transition-[background-color,box-shadow] sm:-mx-6 sm:px-6 md:top-0 lg:-mx-8 lg:px-8",
+          toolbarStuck &&
+            "border-b bg-background shadow-sm",
+        )}
+      >
       {/* ── Thanh công cụ trên điện thoại ── */}
       <div className="space-y-2 md:hidden">
         {!meetingId && <PeriodPicker value={period} onChange={setPeriod} />}
@@ -604,6 +619,7 @@ export function TasksWorkspace({ meetingId }: { meetingId?: string }) {
             <Plus className="h-4 w-4" /> Tạo công việc
           </Button>
         </div>
+      </div>
       </div>
 
       {!meetingId && (
