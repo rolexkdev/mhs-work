@@ -87,7 +87,7 @@ export function RealtimeSync() {
         { event: "*", schema: "public", table: "task_checklists" },
         (payload) => {
           const id = taskIdFrom(payload);
-          if (id) qc.invalidateQueries({ queryKey: ["checklists", id] });
+          if (id) qc.invalidateQueries({ queryKey: queryKeys.taskChecklists(id) });
           qc.invalidateQueries({ queryKey: ["tasks"] }); // checklist đổi → progress đổi
         },
       )

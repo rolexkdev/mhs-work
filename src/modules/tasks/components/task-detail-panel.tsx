@@ -23,7 +23,6 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { toast } from "sonner";
-import { cn } from "@/lib/utils";
 import { formatDate, formatDateTime, initials } from "@/lib/format";
 import { useDebouncedCallback } from "@/lib/use-debounced-callback";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
@@ -37,7 +36,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Progress } from "@/components/ui/progress";
 import {
   Select,
   SelectContent,
@@ -59,12 +57,7 @@ import {
   categoriesOf,
   useTaskCategories,
 } from "@/modules/tasks/category-hooks";
-import {
-  useChecklists,
-  useAddChecklist,
-  useToggleChecklist,
-  useDeleteChecklist,
-} from "@/modules/tasks/checklist-hooks";
+import { ChecklistSection } from "@/modules/tasks/components/checklist-section";
 import { CommentSection } from "@/modules/tasks/components/comment-section";
 import { ReviewDialog } from "@/modules/tasks/components/review-dialog";
 import { ReturnDialog } from "@/modules/tasks/components/return-dialog";
@@ -151,6 +144,7 @@ export function TaskDetailPanel({
   const [pendingMeetingId, setPendingMeetingId] = useState<string | null>(null);
   const loadedId = useRef<string | null>(null);
   const titleRef = useRef<HTMLTextAreaElement>(null);
+  const editingChecklistRef = useRef(false);
 
   // Tiêu đề tự giãn chiều cao theo nội dung (không cuộn bên trong ô).
   useEffect(() => {
@@ -232,7 +226,12 @@ export function TaskDetailPanel({
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       {/* Wider than the default sheet: the detail holds many fields. */}
-      <SheetContent className="overflow-y-auto p-0 sm:max-w-2xl lg:max-w-4xl">
+      <SheetContent
+        className="overflow-y-auto p-0 sm:max-w-2xl lg:max-w-4xl"
+        onEscapeKeyDown={(e) => {
+          if (editingChecklistRef.current) e.preventDefault();
+        }}
+      >
         {!task ? (
           <div className="flex h-full items-center justify-center">
             <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
@@ -641,7 +640,15 @@ export function TaskDetailPanel({
                 />
               </div>
 
-              <ChecklistSection taskId={task.id} progress={task.progress} />
+              <ChecklistSection
+                taskId={task.id}
+                progress={task.progress}
+                parentStatus={task.status}
+                parentDueDate={task.due_date}
+                onEditingChange={(editing) => {
+                  editingChecklistRef.current = editing;
+                }}
+              />
               <AttachmentSection taskId={task.id} />
               <CommentSection
                 taskId={task.id}
@@ -697,95 +704,6 @@ export function TaskDetailPanel({
         onOpenChange={setReturnOpen}
       />
     </Sheet>
-  );
-}
-
-function ChecklistSection({
-  taskId,
-  progress,
-}: {
-  taskId: string;
-  progress: number;
-}) {
-  const { data: items = [] } = useChecklists(taskId);
-  const add = useAddChecklist(taskId);
-  const toggle = useToggleChecklist(taskId);
-  const del = useDeleteChecklist(taskId);
-  const [text, setText] = useState("");
-
-  const doneCount = items.filter((i) => i.is_done).length;
-
-  return (
-    <div className="space-y-2 pt-5">
-      <div className="flex items-center justify-between">
-        <h3 className="flex items-center gap-2 text-sm font-medium">
-          <ListChecks className="h-4 w-4" /> Việc con
-          {items.length > 0 && (
-            <span className="text-xs text-muted-foreground">
-              {doneCount}/{items.length}
-            </span>
-          )}
-        </h3>
-        {items.length > 0 && (
-          <span className="text-xs text-muted-foreground">{progress}%</span>
-        )}
-      </div>
-      {items.length > 0 && <Progress value={progress} className="h-1.5" />}
-
-      <div className="space-y-1">
-        {items.map((item) => (
-          <div
-            key={item.id}
-            className="group flex items-center gap-2 rounded-md px-1 py-1 hover:bg-muted/50"
-          >
-            <button
-              onClick={() =>
-                toggle.mutate({ id: item.id, is_done: !item.is_done })
-              }
-            >
-              {item.is_done ? (
-                <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-              ) : (
-                <Circle className="h-4 w-4 text-muted-foreground" />
-              )}
-            </button>
-            <span
-              className={cn(
-                "flex-1 text-sm",
-                item.is_done && "text-muted-foreground line-through",
-              )}
-            >
-              {item.content}
-            </span>
-            <button
-              onClick={() => del.mutate(item.id)}
-              className="transition-opacity sm:opacity-0 sm:group-hover:opacity-100"
-            >
-              <Trash2 className="h-3.5 w-3.5 text-muted-foreground hover:text-red-600" />
-            </button>
-          </div>
-        ))}
-      </div>
-
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (text.trim()) {
-            add.mutate(text.trim());
-            setText("");
-          }
-        }}
-        className="flex items-center gap-2"
-      >
-        <Plus className="h-4 w-4 text-muted-foreground" />
-        <input
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          placeholder="Thêm việc con..."
-          className="flex-1 border-0 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
-        />
-      </form>
-    </div>
   );
 }
 

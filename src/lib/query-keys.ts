@@ -26,6 +26,7 @@ export const queryKeys = {
   /** Categories (Hạng mục) of every department. */
   taskCategories: ["task-categories"] as const,
   taskComments: (taskId: string) => ["comments", taskId] as const,
+  taskChecklists: (taskId: string) => ["checklists", taskId] as const,
   taskCommentEdits: (commentId: string) =>
     ["comments", "edits", commentId] as const,
   /** Pending review request of one task (0035). */
