@@ -177,7 +177,7 @@ export type TaskChecklist = Timestamps & {
   task_id: string;
   content: string;
   is_done: boolean;
-  /** Optional deadline (YYYY-MM-DD, 0038). */
+  /** Optional deadline (YYYY-MM-DD, 0039). */
   due_date: string | null;
 };
 
