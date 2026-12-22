@@ -51,6 +51,11 @@ export async function updateSession(request: NextRequest) {
   if (!user && !isPublic) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
+    // Keep the requested page (e.g. a task link from a notification) for signIn().
+    url.search = "";
+    if (pathname !== "/") {
+      url.searchParams.set("next", pathname + request.nextUrl.search);
+    }
     return NextResponse.redirect(url);
   }
 
