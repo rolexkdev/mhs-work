@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useEffect } from "react";
+import { Suspense, useActionState, useEffect } from "react";
+import { useSearchParams } from "next/navigation";
 import { useFormStatus } from "react-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
@@ -18,6 +19,12 @@ function SubmitButton() {
       {pending ? "Đang đăng nhập..." : "Đăng nhập"}
     </Button>
   );
+}
+
+/** Page to return to after signing in, set by the middleware redirect. */
+function NextField() {
+  const next = useSearchParams().get("next");
+  return next ? <input type="hidden" name="next" value={next} /> : null;
 }
 
 export default function LoginPage() {
@@ -53,6 +60,10 @@ export default function LoginPage() {
           </div>
 
           <form action={formAction} className="mt-6 space-y-4">
+            <Suspense>
+              <NextField />
+            </Suspense>
+
             <div className="space-y-1.5">
               <Label htmlFor="email">Email</Label>
               <Input
