@@ -1,4 +1,5 @@
-import type { AppNotification } from "@/types/database";
+import { statusLabelPlain } from "@/modules/tasks/constants";
+import type { AppNotification, NotificationField } from "@/types/database";
 
 const TZ = "Asia/Ho_Chi_Minh";
 
@@ -11,9 +12,39 @@ function vnDate(iso: string): string {
   }).format(new Date(iso));
 }
 
+const FIELD_LABEL: Record<NotificationField, string> = {
+  title: "tiêu đề",
+  description: "mô tả",
+  note: "ghi chú",
+  category: "hạng mục",
+  start_date: "ngày bắt đầu",
+  department: "phòng ban",
+  priority: "độ ưu tiên",
+  recurrence: "lặp lại",
+  meeting: "cuộc họp",
+};
+
 /**
- * Title and body of a pushed notification (0037). The wording follows
- * describe() in notification-bell.tsx; only the kinds 0037 pushes are listed.
+ * 'update' (0038): what was changed, not the new text. The push is sent on
+ * the first auto-save of a round of edits, so a report or note may still be
+ * half typed; the task shows the final values.
+ */
+function describeUpdate(d: AppNotification["data"]): string {
+  const parts: string[] = [];
+  if (d.status && d.status !== d.old_status) {
+    parts.push(`trạng thái: ${statusLabelPlain(d.status)}`);
+  }
+  if (typeof d.progress === "number" && d.progress !== d.old_progress) {
+    parts.push("tiến độ");
+  }
+  if (d.latest_update) parts.push("báo cáo");
+  for (const f of d.fields ?? []) parts.push(FIELD_LABEL[f] ?? f);
+  return parts.length ? `Cập nhật ${parts.join(", ")}` : "";
+}
+
+/**
+ * Title and body of a pushed notification (0037, 0038). The wording follows
+ * describe() in notification-bell.tsx; only the pushed kinds are listed.
  */
 export function pushText(
   n: Pick<AppNotification, "kind" | "data">,
@@ -50,6 +81,16 @@ export function pushText(
       return { title: `${actor} đã duyệt công việc`, body: task };
     case "review_returned":
       return { title: `${actor} đã trả lại công việc`, body: task + quote(reason) };
+    case "update": {
+      if (n.data.status === "done" && n.data.old_status !== "done") {
+        return { title: `${actor} đã hoàn thành công việc`, body: task };
+      }
+      const what = describeUpdate(n.data);
+      return {
+        title: `${actor} đã cập nhật công việc`,
+        body: what ? `${task}\n${what}` : task,
+      };
+    }
     default:
       return { title: `${actor} đã cập nhật`, body: task };
   }
