@@ -7,6 +7,8 @@ import { vi } from "date-fns/locale";
 import {
   AtSign,
   Bell,
+  BellOff,
+  BellRing,
   CalendarClock,
   CheckCheck,
   CheckCircle2,
@@ -37,6 +39,7 @@ import {
   useMarkNotificationsRead,
   useNotifications,
 } from "@/modules/notifications/hooks";
+import { usePushNotifications } from "@/modules/notifications/push-hooks";
 import type {
   AppNotification,
   NotificationField,
@@ -264,6 +267,59 @@ function describe(n: AppNotification, nameOf: (id: string) => string) {
   }
 }
 
+/** Turns web pushes on or off for this device (0037). */
+function PushFooter() {
+  const { state, busy, enable, disable } = usePushNotifications();
+  if (state === "loading" || state === "unsupported") return null;
+
+  const hint =
+    state === "needs-install"
+      ? "Để nhận thông báo trên iPhone/iPad: bấm nút Chia sẻ → “Thêm vào Màn hình chính”, rồi mở app từ màn hình chính."
+      : state === "blocked"
+        ? "Trình duyệt đang chặn thông báo của trang này. Mở cài đặt trang (biểu tượng ổ khoá cạnh địa chỉ) để cho phép."
+        : null;
+
+  return (
+    <div className="border-t px-3 py-2">
+      {hint ? (
+        <p className="flex gap-2 text-xs leading-relaxed text-muted-foreground">
+          <BellOff className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          {hint}
+        </p>
+      ) : (
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-xs text-muted-foreground">
+            {state === "on"
+              ? "Thiết bị này đang nhận thông báo."
+              : "Nhận thông báo ngay cả khi đã đóng trang."}
+          </p>
+          <Button
+            variant={state === "on" ? "ghost" : "default"}
+            size="sm"
+            className="h-7 shrink-0 px-2 text-xs"
+            disabled={busy}
+            // Keep the menu open: the permission prompt steals focus.
+            onClick={(e) => {
+              e.preventDefault();
+              void (state === "on" ? disable() : enable());
+            }}
+          >
+            {state === "on" ? (
+              <>
+                <BellOff className="h-3.5 w-3.5" /> Tắt
+              </>
+            ) : (
+              <>
+                <BellRing className="h-3.5 w-3.5" /> Bật thông báo
+              </>
+            )}
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** Chuông thông báo: số chưa đọc, danh sách mới nhất, bấm vào mở công việc. */
 export function NotificationBell({
   align = "end",
@@ -392,6 +448,7 @@ export function NotificationBell({
             })}
           </ul>
         )}
+        <PushFooter />
       </DropdownMenuContent>
     </DropdownMenu>
   );

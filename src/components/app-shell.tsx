@@ -32,8 +32,15 @@ import { ActivityTracker } from "@/components/activity-tracker";
 import { ProfileDialog } from "@/modules/auth/profile-dialog";
 import { NotificationBell } from "@/modules/notifications/notification-bell";
 import { signOut } from "@/modules/auth/actions";
+import { unlinkThisDevice } from "@/modules/notifications/push-hooks";
 import { FEATURES } from "@/lib/features";
 import type { UserRole } from "@/types/database";
+
+/** Signs out after forgetting this device, so it stops getting pushes. */
+async function signOutDevice() {
+  await unlinkThisDevice();
+  await signOut();
+}
 
 type NavItem = {
   href: string;
@@ -182,17 +189,15 @@ export function AppShell({
               </p>
             </div>
           </button>
-          <form action={signOut}>
-            <Button
-              variant="ghost"
-              size="sm"
-              type="submit"
-              className="mt-1 w-full justify-start text-muted-foreground"
-            >
-              <LogOut className="h-4 w-4" />
-              Đăng xuất
-            </Button>
-          </form>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => void signOutDevice()}
+            className="mt-1 w-full justify-start text-muted-foreground"
+          >
+            <LogOut className="h-4 w-4" />
+            Đăng xuất
+          </Button>
         </div>
       </aside>
 
@@ -243,7 +248,7 @@ export function AppShell({
               <DropdownMenuItem onClick={() => setProfileOpen(true)}>
                 <UserCog className="h-4 w-4" /> Hồ sơ cá nhân
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => void signOut()}>
+              <DropdownMenuItem onClick={() => void signOutDevice()}>
                 <LogOut className="h-4 w-4" /> Đăng xuất
               </DropdownMenuItem>
             </DropdownMenuContent>
