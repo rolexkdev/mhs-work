@@ -231,7 +231,8 @@ export function TaskDetailPanel({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto p-0">
+      {/* Wider than the default sheet: the detail holds many fields. */}
+      <SheetContent className="overflow-y-auto p-0 sm:max-w-2xl lg:max-w-4xl">
         {!task ? (
           <div className="flex h-full items-center justify-center">
             <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
@@ -404,7 +405,8 @@ export function TaskDetailPanel({
                 </div>
               </div>
 
-              <div className="divide-y">
+              {/* Two columns of fields on wide screens. */}
+              <div className="[&>*:last-child]:border-b-0 [&>*]:border-b lg:grid lg:grid-cols-2 lg:gap-x-8 lg:[&>*:nth-last-child(2)]:border-b-0">
                 <Row icon={CalendarDays} label="Ngày bắt đầu">
                   <Input
                     type="date"
@@ -582,6 +584,7 @@ export function TaskDetailPanel({
                 </Row>
               </div>
 
+              <div className="grid gap-x-4 lg:grid-cols-2">
               {/* Báo cáo mới nhất */}
               <div className="space-y-1 pt-3">
                 <label className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
@@ -601,7 +604,7 @@ export function TaskDetailPanel({
               </div>
 
               {/* Lý do / Ghi chú */}
-              <div className="space-y-1 pt-2">
+              <div className="space-y-1 pt-2 lg:pt-3">
                 <label className="text-xs font-medium text-muted-foreground">
                   Lý do / Ghi chú
                 </label>
@@ -616,6 +619,7 @@ export function TaskDetailPanel({
                   placeholder="Ghi chú thêm..."
                   className="w-full rounded-md border bg-transparent p-3 text-sm outline-none focus:ring-1 focus:ring-ring"
                 />
+              </div>
               </div>
 
               {/* Mô tả */}
