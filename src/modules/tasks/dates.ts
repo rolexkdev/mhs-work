@@ -44,3 +44,26 @@ export function isTaskDueSoon(
   const due = startOfDay(new Date(task.due_date));
   return due >= today && due <= addDays(today, days);
 }
+
+const DATE_ONLY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+function localDay(value: string): Date {
+  const match = DATE_ONLY_RE.exec(value);
+  if (match) {
+    return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  }
+  return startOfDay(new Date(value));
+}
+
+/**
+ * True when both dates are set and the sub-task deadline falls on a later
+ * local calendar day than the parent's. Parent timestamps may be stored as
+ * UTC midnight or UTC+7 midnight, so a plain `slice(0, 10)` would be a day off.
+ */
+export function isSubtaskDueAfterParent(
+  subtaskDue: string | null | undefined,
+  parentDue: string | null | undefined,
+): boolean {
+  if (!subtaskDue || !parentDue) return false;
+  return localDay(subtaskDue) > localDay(parentDue);
+}
