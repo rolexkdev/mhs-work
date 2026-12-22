@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
+import { DateInput } from "@/components/date-input";
 
 const INPUT_CLASS =
   "w-full rounded border border-input bg-background px-1.5 py-0.5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";
@@ -111,17 +112,14 @@ export function InlineDateCell({
 
   if (editing) {
     return (
-      <input
-        type="date"
+      <DateInput
         autoFocus
         // Local calendar date: a timestamp stored as local midnight (UTC+7)
         // would otherwise show the previous day with a plain slice(0, 10).
-        defaultValue={value ? new Date(value).toLocaleDateString("sv-SE") : ""}
-        onBlur={() => setEditing(false)}
-        onChange={(e) =>
-          onChange(e.target.value ? new Date(e.target.value).toISOString() : null)
-        }
-        className={cn(INPUT_CLASS, "px-1 text-xs")}
+        value={value ? new Date(value).toLocaleDateString("sv-SE") : ""}
+        onCommit={(v) => onChange(v ? new Date(v).toISOString() : null)}
+        onClose={() => setEditing(false)}
+        className={cn(INPUT_CLASS, "h-auto px-1 text-xs shadow-none sm:h-auto")}
       />
     );
   }
