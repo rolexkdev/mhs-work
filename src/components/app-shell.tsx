@@ -12,6 +12,7 @@ import {
   Loader2,
   Search,
   ClipboardCheck,
+  Sunrise,
   UserCog,
   type LucideIcon,
 } from "lucide-react";
@@ -57,6 +58,7 @@ const NAV: NavItem[] = [
   { href: "/tasks", label: "Công việc", icon: ListChecks },
   { href: "/documents", label: "Hồ sơ", icon: Files },
   { href: "/updates", label: "Báo cáo công việc", icon: ClipboardCheck },
+  { href: "/morning", label: "Báo cáo sáng", icon: Sunrise },
 ];
 
 /**

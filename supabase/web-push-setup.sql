@@ -20,3 +20,4 @@ select vault.create_secret('<PUSH_WEBHOOK_SECRET>', 'web_push_secret');
 --   select status_code, content, error_msg from net._http_response
 --    order by created desc limit 5;
 -- Turn pushes off: delete from vault.secrets where name = 'web_push_url';
+-- The morning report (0040) uses the same two secrets: no extra setup.
