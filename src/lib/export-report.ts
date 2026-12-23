@@ -1,6 +1,7 @@
 import { format } from "date-fns";
 import { periodRange, type Period } from "@/lib/period";
 import { TASK_STATUS_META, DEPARTMENTS } from "@/modules/tasks/constants";
+import { stripFormatting } from "@/modules/tasks/comment-format";
 import type { Task, TaskLog } from "@/types/database";
 
 const MAROON = "FF7A1F2B"; // màu thương hiệu cho tiêu đề
@@ -104,10 +105,10 @@ export async function exportWeeklyReport(opts: {
       assignee:
         t.assignee_ids.map(nameOf).filter(Boolean).join(", ") || "Chưa giao",
       status: `${statusLabel} (${t.manual_progress}%)`,
-      current: t.latest_update ?? "",
-      note: t.note ?? "",
+      current: t.latest_update ? stripFormatting(t.latest_update) : "",
+      note: t.note ? stripFormatting(t.note) : "",
     };
-    if (isWeek) rowValues.prev = snapshotBefore(logs, t.id);
+    if (isWeek) rowValues.prev = stripFormatting(snapshotBefore(logs, t.id));
 
     const row = ws.addRow(rowValues);
     row.eachCell({ includeEmpty: true }, (cell) => {

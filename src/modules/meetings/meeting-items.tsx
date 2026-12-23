@@ -7,6 +7,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TASK_STATUS_META } from "@/modules/tasks/constants";
+import { stripFormatting } from "@/modules/tasks/comment-format";
 import { useTasks } from "@/modules/tasks/hooks";
 import { useProfiles } from "@/modules/auth/use-profiles";
 import { useMeetings } from "@/modules/meetings/hooks";
@@ -127,7 +128,12 @@ export function MeetingItems({ meeting }: { meeting: Meeting }) {
                               </span>
                               {(t.latest_update || t.assignee_ids.length > 0) && (
                                 <span className="block truncate text-xs text-muted-foreground">
-                                  {[t.assignee_ids.map(nameOf).join(", "), t.latest_update]
+                                  {[
+                                    t.assignee_ids.map(nameOf).join(", "),
+                                    t.latest_update
+                                      ? stripFormatting(t.latest_update)
+                                      : null,
+                                  ]
                                     .filter(Boolean)
                                     .join(" · ")}
                                 </span>

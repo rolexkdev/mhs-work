@@ -94,7 +94,9 @@ function describeUpdate(n: AppNotification, title: React.ReactNode) {
   const statusChanged = !!d.status && d.status !== d.old_status;
   const progressChanged =
     typeof d.progress === "number" && d.progress !== d.old_progress;
-  const report = d.latest_update && <Quote text={d.latest_update} />;
+  const report = d.latest_update && (
+    <Quote text={stripFormatting(d.latest_update)} />
+  );
   const fields = FIELD_ORDER.filter((f) => d.fields?.includes(f));
 
   if (statusChanged && d.status === "done") {
