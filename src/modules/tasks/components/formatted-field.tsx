@@ -45,6 +45,7 @@ export function FormattedField({
   const baselineRef = useRef(value ?? "");
   const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const viewRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const onSaveRef = useRef(onSave);
   onSaveRef.current = onSave;
 
@@ -83,6 +84,15 @@ export function FormattedField({
       flushSave();
     }, AUTO_SAVE_DELAY_MS);
   }
+
+  // Place the cursor at the end when entering edit mode so appending feels natural.
+  useEffect(() => {
+    if (!editing) return;
+    const el = textareaRef.current;
+    if (!el) return;
+    const end = el.value.length;
+    el.setSelectionRange(end, end);
+  }, [editing]);
 
   // Flush any pending draft once on unmount (closing sheet or switching tasks).
   useEffect(() => {
@@ -148,6 +158,7 @@ export function FormattedField({
         className={className}
       >
         <FormatTextarea
+          textareaRef={textareaRef}
           value={draft}
           onChange={(next) => {
             draftRef.current = next;
@@ -167,9 +178,10 @@ export function FormattedField({
   return (
     <div
       ref={viewRef}
-      role="button"
+      role="group"
       tabIndex={0}
       aria-label={ariaLabel}
+      title="Bấm để sửa"
       onClick={(e) => {
         // Clicking a link opens the link instead of entering edit mode.
         if ((e.target as HTMLElement).closest("a")) return;
@@ -179,7 +191,12 @@ export function FormattedField({
         startEdit();
       }}
       onKeyDown={(e) => {
-        if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+        // Only open when the wrapper itself has focus, so Enter on a link follows it.
+        if (
+          e.target === e.currentTarget &&
+          e.key === "Enter" &&
+          !e.nativeEvent.isComposing
+        ) {
           e.preventDefault();
           startEdit();
         }
