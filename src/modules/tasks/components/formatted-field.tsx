@@ -143,9 +143,16 @@ export function FormattedField({
         editorRef.current.contains(e.target);
       pointerDownOutsideRef.current = !inside;
     };
+    const clearPointerDown = () => {
+      pointerDownOutsideRef.current = false;
+    };
     document.addEventListener("mousedown", onMouseDown, true);
+    window.addEventListener("mouseup", clearPointerDown, true);
+    window.addEventListener("pointercancel", clearPointerDown, true);
     return () => {
       document.removeEventListener("mousedown", onMouseDown, true);
+      window.removeEventListener("mouseup", clearPointerDown, true);
+      window.removeEventListener("pointercancel", clearPointerDown, true);
       pointerDownOutsideRef.current = false;
     };
   }, [editing]);
