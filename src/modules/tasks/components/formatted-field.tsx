@@ -44,6 +44,14 @@ export function FormattedField({
   // Last value known to be saved (captured at edit start, updated on save).
   const baselineRef = useRef(value ?? "");
   const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
+  // True when a mouse press started outside the editor so blur defers closing
+  // until mouseup + click complete (prevents layout shift from swallowing clicks).
+  const pointerDownOutsideRef = useRef(false);
+  const removeCloseListenersRef = useRef<(() => void) | null>(null);
+  const editorRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const onSaveRef = useRef(onSave);
@@ -54,6 +62,36 @@ export function FormattedField({
       clearTimeout(timerRef.current);
       timerRef.current = undefined;
     }
+  }
+
+  function cancelPendingClose() {
+    if (removeCloseListenersRef.current) {
+      removeCloseListenersRef.current();
+      removeCloseListenersRef.current = null;
+    }
+    if (closeTimerRef.current !== undefined) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = undefined;
+    }
+  }
+
+  function scheduleDeferredClose() {
+    cancelPendingClose();
+    const finish = () => {
+      cancelPendingClose();
+      closeTimerRef.current = setTimeout(() => {
+        closeTimerRef.current = undefined;
+        if (editingRef.current) closeEditor();
+      }, 0);
+    };
+    window.addEventListener("mouseup", finish, true);
+    window.addEventListener("dragend", finish, true);
+    window.addEventListener("pointercancel", finish, true);
+    removeCloseListenersRef.current = () => {
+      window.removeEventListener("mouseup", finish, true);
+      window.removeEventListener("dragend", finish, true);
+      window.removeEventListener("pointercancel", finish, true);
+    };
   }
 
   function flushSave() {
@@ -67,6 +105,7 @@ export function FormattedField({
       if (baselineRef.current === next) {
         baselineRef.current = prevBaseline;
       }
+      cancelPendingClose();
       // If still mounted and the editor already closed, reopen with the draft.
       if (mountedRef.current && !editingRef.current) {
         draftRef.current = next;
@@ -94,11 +133,29 @@ export function FormattedField({
     el.setSelectionRange(end, end);
   }, [editing]);
 
+  // Track whether an incoming blur is caused by a mouse press outside the editor.
+  useEffect(() => {
+    if (!editing) return;
+    const onMouseDown = (e: MouseEvent) => {
+      const inside =
+        !!editorRef.current &&
+        e.target instanceof Node &&
+        editorRef.current.contains(e.target);
+      pointerDownOutsideRef.current = !inside;
+    };
+    document.addEventListener("mousedown", onMouseDown, true);
+    return () => {
+      document.removeEventListener("mousedown", onMouseDown, true);
+      pointerDownOutsideRef.current = false;
+    };
+  }, [editing]);
+
   // Flush any pending draft once on unmount (closing sheet or switching tasks).
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      cancelPendingClose();
       if (editingRef.current) {
         editingRef.current = false;
         flushSave();
@@ -110,6 +167,8 @@ export function FormattedField({
   }, []);
 
   function startEdit() {
+    cancelPendingClose();
+    pointerDownOutsideRef.current = false;
     const current = value ?? "";
     baselineRef.current = current;
     draftRef.current = current;
@@ -119,6 +178,8 @@ export function FormattedField({
   }
 
   function closeEditor(restoreFocus = false) {
+    cancelPendingClose();
+    pointerDownOutsideRef.current = false;
     editingRef.current = false;
     setEditing(false);
     if (restoreFocus) {
@@ -139,6 +200,11 @@ export function FormattedField({
       return;
     }
     flushSave();
+    if (pointerDownOutsideRef.current) {
+      pointerDownOutsideRef.current = false;
+      scheduleDeferredClose();
+      return;
+    }
     closeEditor();
   }
 
@@ -153,7 +219,9 @@ export function FormattedField({
   if (editing) {
     return (
       <div
+        ref={editorRef}
         data-editing-formatted=""
+        onFocus={cancelPendingClose}
         onKeyDown={handleEscape}
         className={className}
       >

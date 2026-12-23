@@ -174,15 +174,17 @@ export function FormatTextarea({
         className,
       )}
     >
-      <div className="flex flex-wrap items-center gap-0.5 border-b px-1 py-0.5">
+      <div
+        // Keep focus and the selection in the textarea even when clicking empty toolbar space.
+        onMouseDown={(e) => e.preventDefault()}
+        className="flex flex-wrap items-center gap-0.5 border-b px-1 py-0.5"
+      >
         {FORMAT_BUTTONS.map(({ format, icon: Icon, label }) => (
           <button
             key={format}
             type="button"
             title={label}
             aria-label={label}
-            // Keep focus and the selection in the textarea.
-            onMouseDown={(e) => e.preventDefault()}
             onClick={() => applyFormat(format)}
             className="flex h-7 w-7 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
           >
