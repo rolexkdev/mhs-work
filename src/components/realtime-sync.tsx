@@ -44,6 +44,7 @@ export function RealtimeSync() {
           qc.invalidateQueries({ queryKey: ["meeting-task-counts"] });
           qc.invalidateQueries({ queryKey: ["task-logs"] }); // task đổi → có log mới
           qc.invalidateQueries({ queryKey: ["daily-updates"] });
+          qc.invalidateQueries({ queryKey: ["task-activity"] });
           qc.invalidateQueries({ queryKey: queryKeys.myPendingReviews });
         },
       )

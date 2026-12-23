@@ -31,6 +31,8 @@ export const queryKeys = {
     ["comments", "edits", commentId] as const,
   /** Pending review request of one task (0035). */
   taskReview: (taskId: string) => ["task-review", taskId] as const,
+  /** Task activity logs since an instant (morning report, 0040). */
+  taskActivity: (sinceISO: string) => ["task-activity", sinceISO] as const,
   /** Pending review requests assigned to the signed-in user (0035). */
   myPendingReviews: ["task-reviews", "mine"] as const,
   /** Bell notifications of the signed-in user. */
