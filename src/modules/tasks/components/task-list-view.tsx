@@ -22,6 +22,8 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { dueLabel, formatDate } from "@/lib/format";
+import { stripFormatting } from "@/modules/tasks/comment-format";
+import { FormattedComment } from "@/modules/tasks/components/formatted-comment";
 import { Button } from "@/components/ui/button";
 import { EditableTitle, InlineDateCell } from "@/components/inline-edit-cells";
 import { ProgressDial } from "@/modules/tasks/components/progress-dial";
@@ -681,7 +683,7 @@ function MobileTaskRow({
 
         {t.latest_update && (
           <p className="line-clamp-2 whitespace-pre-line rounded bg-muted/50 px-2 py-1 text-xs text-muted-foreground">
-            {t.latest_update}
+            {stripFormatting(t.latest_update)}
           </p>
         )}
       </button>
@@ -747,13 +749,14 @@ function LatestUpdateCell({
     return <span className="text-xs text-muted-foreground/50">—</span>;
   }
 
-  const lineCount = value.split("\n").filter((l) => l.trim()).length;
+  const plain = stripFormatting(value);
+  const lineCount = plain.split("\n").filter((l) => l.trim()).length;
   // Rough guess: several lines, or one line longer than two rows of the cell.
-  const isLong = lineCount > 2 || value.length > 110;
+  const isLong = lineCount > 2 || plain.length > 110;
 
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(value);
+      await navigator.clipboard.writeText(plain);
       toast.success("Đã sao chép báo cáo");
     } catch {
       toast.error("Không sao chép được, hãy thử lại");
@@ -762,7 +765,7 @@ function LatestUpdateCell({
 
   const preview = (
     <span className="line-clamp-2 whitespace-pre-line break-words text-left text-xs text-muted-foreground">
-      {value}
+      {plain}
     </span>
   );
 
@@ -805,9 +808,7 @@ function LatestUpdateCell({
           <p className="mt-0.5 line-clamp-2 text-sm font-semibold">{title}</p>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
-          <p className="whitespace-pre-line break-words text-sm leading-relaxed">
-            {value}
-          </p>
+          <FormattedComment content={value} className="leading-relaxed" />
         </div>
         <div className="flex items-center justify-end gap-2 border-t px-3 py-2">
           <Button variant="ghost" size="sm" onClick={copy}>

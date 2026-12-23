@@ -10,8 +10,8 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
+import { FormatTextarea } from "@/modules/tasks/components/format-textarea";
 import {
   Select,
   SelectContent,
@@ -202,12 +202,13 @@ export function TaskFormDialog({
 
               <div className="space-y-1.5">
                 <FieldLabel htmlFor="desc">Mô tả</FieldLabel>
-                <Textarea
+                <FormatTextarea
                   id="desc"
                   value={description}
-                  onChange={(e) => setDescription(e.target.value)}
+                  onChange={(v) => setDescription(v)}
                   placeholder="Chi tiết công việc, yêu cầu cần đạt..."
-                  className="min-h-[88px] resize-none"
+                  minRows={3}
+                  recalcKey={open}
                 />
               </div>
             </div>

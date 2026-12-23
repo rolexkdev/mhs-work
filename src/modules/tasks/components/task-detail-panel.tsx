@@ -26,7 +26,6 @@ import { toast } from "sonner";
 import { formatDate, formatDateTime, initials } from "@/lib/format";
 import { useDebouncedCallback } from "@/lib/use-debounced-callback";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
-import { AutoGrowTextarea } from "@/components/ui/auto-grow-textarea";
 import {
   Tabs,
   TabsList,
@@ -58,6 +57,10 @@ import {
   useTaskCategories,
 } from "@/modules/tasks/category-hooks";
 import { ChecklistSection } from "@/modules/tasks/components/checklist-section";
+import {
+  FormattedField,
+  isEditingFormattedField,
+} from "@/modules/tasks/components/formatted-field";
 import { CommentSection } from "@/modules/tasks/components/comment-section";
 import { ReviewDialog } from "@/modules/tasks/components/review-dialog";
 import { ReturnDialog } from "@/modules/tasks/components/return-dialog";
@@ -135,9 +138,6 @@ export function TaskDetailPanel({
   const update = useUpdateTask();
 
   const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [latestUpdate, setLatestUpdate] = useState("");
-  const [note, setNote] = useState("");
   const [reviewOpen, setReviewOpen] = useState(false);
   const [returnOpen, setReturnOpen] = useState(false);
   // Target meeting waiting for confirmation when the task is already in another.
@@ -158,9 +158,6 @@ export function TaskDetailPanel({
   useEffect(() => {
     if (task && task.id !== loadedId.current) {
       setTitle(task.title);
-      setDescription(task.description ?? "");
-      setLatestUpdate(task.latest_update ?? "");
-      setNote(task.note ?? "");
       loadedId.current = task.id;
     }
   }, [task]);
@@ -168,18 +165,6 @@ export function TaskDetailPanel({
   const saveTitle = useDebouncedCallback((value: string) => {
     if (task && value.trim() && value !== task.title)
       update.mutate({ id: task.id, title: value.trim() });
-  });
-  const saveDesc = useDebouncedCallback((value: string) => {
-    if (task && value !== (task.description ?? ""))
-      update.mutate({ id: task.id, description: value || null });
-  });
-  const saveUpdate = useDebouncedCallback((value: string) => {
-    if (task && value !== (task.latest_update ?? ""))
-      update.mutate({ id: task.id, latest_update: value || null });
-  });
-  const saveNote = useDebouncedCallback((value: string) => {
-    if (task && value !== (task.note ?? ""))
-      update.mutate({ id: task.id, note: value || null });
   });
 
   function patch(p: Partial<Task>) {
@@ -229,7 +214,11 @@ export function TaskDetailPanel({
       <SheetContent
         className="overflow-y-auto p-0 sm:max-w-2xl lg:max-w-4xl"
         onEscapeKeyDown={(e) => {
-          if (editingChecklistRef.current || isEditingDate(e.target))
+          if (
+            editingChecklistRef.current ||
+            isEditingDate(e.target) ||
+            isEditingFormattedField(e.target)
+          )
             e.preventDefault();
         }}
       >
@@ -578,39 +567,37 @@ export function TaskDetailPanel({
 
               <div className="grid gap-x-4 lg:grid-cols-2">
               {/* Báo cáo mới nhất */}
-              <div className="space-y-1 pt-3">
+              <div className="min-w-0 space-y-1 pt-3">
                 <label className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
                   <RefreshCw className="h-3.5 w-3.5" /> Báo cáo mới nhất
                 </label>
-                <AutoGrowTextarea
-                  value={latestUpdate}
-                  onChange={(e) => {
-                    setLatestUpdate(e.target.value);
-                    saveUpdate(e.target.value);
-                  }}
+                <FormattedField
+                  key={task.id}
+                  value={task.latest_update}
+                  onSave={(v) =>
+                    update.mutateAsync({ id: task.id, latest_update: v })
+                  }
                   minRows={2}
                   recalcKey={open}
+                  ariaLabel="Báo cáo mới nhất"
                   placeholder="Tình hình mới nhất của công việc..."
-                  className="w-full rounded-md border bg-transparent p-3 text-sm outline-none focus:ring-1 focus:ring-ring"
                 />
               </div>
 
               {/* Lý do / Ghi chú */}
-              <div className="space-y-1 pt-2 lg:pt-3">
-                {/* flex like the label beside it, so both textareas line up */}
+              <div className="min-w-0 space-y-1 pt-2 lg:pt-3">
+                {/* flex like the label beside it, so both fields line up */}
                 <label className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
                   Lý do / Ghi chú
                 </label>
-                <AutoGrowTextarea
-                  value={note}
-                  onChange={(e) => {
-                    setNote(e.target.value);
-                    saveNote(e.target.value);
-                  }}
+                <FormattedField
+                  key={task.id}
+                  value={task.note}
+                  onSave={(v) => update.mutateAsync({ id: task.id, note: v })}
                   minRows={2}
                   recalcKey={open}
+                  ariaLabel="Lý do / Ghi chú"
                   placeholder="Ghi chú thêm..."
-                  className="w-full rounded-md border bg-transparent p-3 text-sm outline-none focus:ring-1 focus:ring-ring"
                 />
               </div>
               </div>
@@ -620,16 +607,16 @@ export function TaskDetailPanel({
                 <label className="text-xs font-medium text-muted-foreground">
                   Mô tả
                 </label>
-                <AutoGrowTextarea
-                  value={description}
-                  onChange={(e) => {
-                    setDescription(e.target.value);
-                    saveDesc(e.target.value);
-                  }}
+                <FormattedField
+                  key={task.id}
+                  value={task.description}
+                  onSave={(v) =>
+                    update.mutateAsync({ id: task.id, description: v })
+                  }
                   minRows={3}
                   recalcKey={open}
+                  ariaLabel="Mô tả"
                   placeholder="Thêm mô tả..."
-                  className="w-full rounded-md border bg-transparent p-3 text-sm outline-none focus:ring-1 focus:ring-ring"
                 />
               </div>
 

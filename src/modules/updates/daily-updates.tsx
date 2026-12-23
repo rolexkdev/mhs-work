@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ProgressDial } from "@/modules/tasks/components/progress-dial";
+import { FormattedComment } from "@/modules/tasks/components/formatted-comment";
 import { useTasks } from "@/modules/tasks/hooks";
 import { useDailyUpdates } from "@/modules/tasks/log-hooks";
 import { useProfiles } from "@/modules/auth/use-profiles";
@@ -223,8 +224,10 @@ export function DailyUpdates() {
                     </div>
 
                     {log ? (
-                      <p className="mt-2 whitespace-pre-wrap rounded-md bg-muted/40 p-2 text-sm">
-                        {content || (
+                      <div className="mt-2 rounded-md bg-muted/40 p-2 text-sm">
+                        {content ? (
+                          <FormattedComment content={content} />
+                        ) : (
                           <span className="text-muted-foreground">
                             (Đã xoá nội dung cập nhật)
                           </span>
@@ -233,7 +236,7 @@ export function DailyUpdates() {
                           {updater ? `${updater} · ` : ""}
                           {formatDateTime(log.created_at)}
                         </span>
-                      </p>
+                      </div>
                     ) : doneAt ? (
                       <p className="mt-2 text-xs font-medium text-emerald-600">
                         Hoàn thành lúc {formatDateTime(doneAt)}
