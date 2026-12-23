@@ -567,7 +567,7 @@ export function TaskDetailPanel({
 
               <div className="grid gap-x-4 lg:grid-cols-2">
               {/* Báo cáo mới nhất */}
-              <div className="space-y-1 pt-3">
+              <div className="min-w-0 space-y-1 pt-3">
                 <label className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
                   <RefreshCw className="h-3.5 w-3.5" /> Báo cáo mới nhất
                 </label>
@@ -585,7 +585,7 @@ export function TaskDetailPanel({
               </div>
 
               {/* Lý do / Ghi chú */}
-              <div className="space-y-1 pt-2 lg:pt-3">
+              <div className="min-w-0 space-y-1 pt-2 lg:pt-3">
                 {/* flex like the label beside it, so both fields line up */}
                 <label className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
                   Lý do / Ghi chú
