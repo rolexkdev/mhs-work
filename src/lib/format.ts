@@ -1,4 +1,4 @@
-import { format, isPast, isToday, isTomorrow, differenceInDays } from "date-fns";
+import { differenceInCalendarDays, format } from "date-fns";
 import { vi } from "date-fns/locale";
 
 export function formatDate(value: string | null | undefined): string {
@@ -31,14 +31,12 @@ export function dueLabel(
 } {
   if (!value) return { text: "Không hạn", tone: "none" };
   if (opts.done) return { text: formatDate(value), tone: "normal" };
-  const date = new Date(value);
-  if (isToday(date)) return { text: "Hôm nay", tone: "today" };
-  if (isTomorrow(date)) return { text: "Ngày mai", tone: "soon" };
-  if (isPast(date)) {
-    const days = Math.abs(differenceInDays(date, new Date()));
-    return { text: `Quá hạn ${days} ngày`, tone: "overdue" };
-  }
-  const days = differenceInDays(date, new Date());
+  // Calendar days, not 24-hour periods: the label must not depend on the time
+  // of day it is viewed at.
+  const days = differenceInCalendarDays(new Date(value), new Date());
+  if (days === 0) return { text: "Hôm nay", tone: "today" };
+  if (days === 1) return { text: "Ngày mai", tone: "soon" };
+  if (days < 0) return { text: `Quá hạn ${-days} ngày`, tone: "overdue" };
   if (days <= 3) return { text: `Còn ${days} ngày`, tone: "soon" };
   return { text: formatDate(value), tone: "normal" };
 }
