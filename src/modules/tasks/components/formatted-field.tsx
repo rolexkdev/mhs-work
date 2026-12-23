@@ -1,0 +1,207 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { cn } from "@/lib/utils";
+import { FormatTextarea } from "./format-textarea";
+import { FormattedComment } from "./formatted-comment";
+
+const AUTO_SAVE_DELAY_MS = 600;
+
+/**
+ * Formatted read view that turns into a `FormatTextarea` on click or Enter.
+ *
+ * - Auto-saves while typing (debounced) and flushes immediately on blur,
+ *   Escape, window switch, or unmount (closing the sheet / switching tasks).
+ * - Compares drafts against the text captured when editing started (or last
+ *   saved in this session), never against the live `value` prop, so an
+ *   untouched editor never overwrites a newer value from someone else.
+ * - If a save rejects, keeps or reopens the editor with the typed draft so
+ *   nothing is lost (the caller's mutation handles the error toast).
+ */
+export function FormattedField({
+  value,
+  onSave,
+  placeholder,
+  ariaLabel,
+  minRows = 2,
+  recalcKey,
+  className,
+}: {
+  value: string | null;
+  onSave: (value: string | null) => Promise<unknown>;
+  placeholder: string;
+  ariaLabel: string;
+  minRows?: number;
+  recalcKey?: unknown;
+  className?: string;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(value ?? "");
+
+  const mountedRef = useRef(true);
+  const editingRef = useRef(false);
+  const draftRef = useRef(draft);
+  // Last value known to be saved (captured at edit start, updated on save).
+  const baselineRef = useRef(value ?? "");
+  const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const viewRef = useRef<HTMLDivElement>(null);
+  const onSaveRef = useRef(onSave);
+  onSaveRef.current = onSave;
+
+  function cancelDebounce() {
+    if (timerRef.current !== undefined) {
+      clearTimeout(timerRef.current);
+      timerRef.current = undefined;
+    }
+  }
+
+  function flushSave() {
+    cancelDebounce();
+    const next = draftRef.current;
+    if (next === baselineRef.current) return;
+    const prevBaseline = baselineRef.current;
+    baselineRef.current = next;
+    onSaveRef.current(next || null).catch(() => {
+      // Restore baseline so the next leave/debounce retries saving.
+      if (baselineRef.current === next) {
+        baselineRef.current = prevBaseline;
+      }
+      // If still mounted and the editor already closed, reopen with the draft.
+      if (mountedRef.current && !editingRef.current) {
+        draftRef.current = next;
+        setDraft(next);
+        editingRef.current = true;
+        setEditing(true);
+      }
+    });
+  }
+
+  function scheduleSave() {
+    cancelDebounce();
+    timerRef.current = setTimeout(() => {
+      timerRef.current = undefined;
+      flushSave();
+    }, AUTO_SAVE_DELAY_MS);
+  }
+
+  // Flush any pending draft once on unmount (closing sheet or switching tasks).
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (editingRef.current) {
+        editingRef.current = false;
+        flushSave();
+      } else {
+        cancelDebounce();
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function startEdit() {
+    const current = value ?? "";
+    baselineRef.current = current;
+    draftRef.current = current;
+    setDraft(current);
+    editingRef.current = true;
+    setEditing(true);
+  }
+
+  function closeEditor(restoreFocus = false) {
+    editingRef.current = false;
+    setEditing(false);
+    if (restoreFocus) {
+      requestAnimationFrame(() => viewRef.current?.focus());
+    }
+  }
+
+  function handleWrapperBlur(e: React.FocusEvent<HTMLDivElement>) {
+    if (!editingRef.current) return;
+    // Focus moved between the textarea and a toolbar button inside the editor.
+    if (e.relatedTarget && e.currentTarget.contains(e.relatedTarget as Node)) {
+      return;
+    }
+    // Browser window lost focus while focus stayed inside the editor: save now
+    // but keep the editor open so the user returns to where they left off.
+    if (e.currentTarget.contains(document.activeElement)) {
+      flushSave();
+      return;
+    }
+    flushSave();
+    closeEditor();
+  }
+
+  function handleEscape(e: React.KeyboardEvent) {
+    if (e.key === "Escape" && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      flushSave();
+      closeEditor(true);
+    }
+  }
+
+  if (editing) {
+    return (
+      <div
+        data-editing-formatted=""
+        onKeyDown={handleEscape}
+        className={className}
+      >
+        <FormatTextarea
+          value={draft}
+          onChange={(next) => {
+            draftRef.current = next;
+            setDraft(next);
+            scheduleSave();
+          }}
+          onBlur={handleWrapperBlur}
+          placeholder={placeholder}
+          autoFocus
+          minRows={minRows}
+          recalcKey={recalcKey}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div
+      ref={viewRef}
+      role="button"
+      tabIndex={0}
+      aria-label={ariaLabel}
+      onClick={(e) => {
+        // Clicking a link opens the link instead of entering edit mode.
+        if ((e.target as HTMLElement).closest("a")) return;
+        // Dragging to select text for copy must not open the editor.
+        const sel = window.getSelection();
+        if (sel && !sel.isCollapsed) return;
+        startEdit();
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+          e.preventDefault();
+          startEdit();
+        }
+      }}
+      className={cn(
+        "w-full cursor-text rounded-md border bg-transparent p-3 text-sm outline-none transition-colors hover:border-ring/60 focus-visible:ring-1 focus-visible:ring-ring",
+        minRows >= 3 ? "min-h-[84px]" : "min-h-[64px]",
+        className,
+      )}
+    >
+      {value ? (
+        <FormattedComment content={value} />
+      ) : (
+        <span className="text-muted-foreground">{placeholder}</span>
+      )}
+    </div>
+  );
+}
+
+/** True when the event comes from an open `FormattedField` editor. */
+export function isEditingFormattedField(target: EventTarget | null): boolean {
+  return (
+    target instanceof HTMLElement && !!target.closest("[data-editing-formatted]")
+  );
+}
