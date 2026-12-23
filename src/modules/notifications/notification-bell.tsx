@@ -12,6 +12,7 @@ import {
   CalendarClock,
   CheckCheck,
   CheckCircle2,
+  ChevronDown,
   Eye,
   FolderX,
   MessageSquare,
@@ -79,9 +80,7 @@ const FIELD_LABEL: Record<NotificationField, string> = {
 const FIELD_ORDER = Object.keys(FIELD_LABEL) as NotificationField[];
 
 function Quote({ text }: { text: string }) {
-  return (
-    <span className="mt-0.5 line-clamp-2 block italic">“{text}”</span>
-  );
+  return <span className="mt-0.5 line-clamp-2 block italic">“{text}”</span>;
 }
 
 /**
@@ -144,7 +143,11 @@ function describeUpdate(n: AppNotification, title: React.ReactNode) {
 }
 
 function describe(n: AppNotification, nameOf: (id: string) => string) {
-  const title = <b className="font-medium text-foreground">{n.data.title ?? "một công việc"}</b>;
+  const title = (
+    <b className="font-medium text-foreground">
+      {n.data.title ?? "một công việc"}
+    </b>
+  );
   const due = n.data.due_date && <> · hạn {formatDate(n.data.due_date)}</>;
   /** Names of the listed people, without the person who did it. */
   const namesOf = (ids: string[]) => {
@@ -209,9 +212,7 @@ function describe(n: AppNotification, nameOf: (id: string) => string) {
       return (
         <>
           đã xoá hạng mục{" "}
-          <b className="font-medium text-foreground">
-            {n.data.category ?? ""}
-          </b>
+          <b className="font-medium text-foreground">{n.data.category ?? ""}</b>
           {!!n.data.task_count && (
             <span className="mt-0.5 block">
               {n.data.task_count} công việc chuyển về chưa phân loại
@@ -260,7 +261,9 @@ function describe(n: AppNotification, nameOf: (id: string) => string) {
       return n.data.due_date ? (
         <>
           đã đặt hạn chót {title} là{" "}
-          <b className="font-medium text-foreground">{formatDate(n.data.due_date)}</b>
+          <b className="font-medium text-foreground">
+            {formatDate(n.data.due_date)}
+          </b>
         </>
       ) : (
         <>đã bỏ hạn chót của {title}</>
@@ -323,6 +326,33 @@ function PushFooter() {
   );
 }
 
+/** Notifications about one task (or one standalone notification), newest first. */
+type NotificationGroup = {
+  key: string;
+  items: AppNotification[];
+  unread: number;
+};
+
+/**
+ * One row per task: a busy task gets many notifications (several people,
+ * comments, edits more than 10 minutes apart), which would otherwise fill the
+ * whole list. Groups are ordered by their newest notification.
+ */
+function groupByTask(list: AppNotification[]): NotificationGroup[] {
+  const groups = new Map<string, NotificationGroup>();
+  for (const n of list) {
+    const key = n.task_id && n.kind !== "category_deleted" ? n.task_id : n.id;
+    let g = groups.get(key);
+    if (!g) {
+      g = { key, items: [], unread: 0 };
+      groups.set(key, g);
+    }
+    g.items.push(n);
+    if (!n.read_at) g.unread++;
+  }
+  return [...groups.values()];
+}
+
 /** Chuông thông báo: số chưa đọc, danh sách mới nhất, bấm vào mở công việc. */
 export function NotificationBell({
   align = "end",
@@ -333,6 +363,7 @@ export function NotificationBell({
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const { data: notifications = [] } = useNotifications();
   const { data: profiles = [] } = useProfiles();
   const markRead = useMarkNotificationsRead();
@@ -341,11 +372,28 @@ export function NotificationBell({
     const m = new Map(profiles.map((p) => [p.id, p]));
     return (id: string | null) => (id ? m.get(id) : undefined);
   }, [profiles]);
+  const nameOf = (id: string | null) => {
+    const p = profileOf(id);
+    return p?.full_name ?? p?.email ?? "Ai đó";
+  };
 
-  const unread = notifications.filter((n) => !n.read_at).length;
+  const groups = useMemo(() => groupByTask(notifications), [notifications]);
+  // Badge: tasks with something new, not every single notification.
+  const unread = groups.filter((g) => g.unread > 0).length;
 
-  function openNotification(n: AppNotification) {
-    if (!n.read_at) markRead.mutate([n.id]);
+  function toggle(key: string) {
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
+
+  /** Opens what the notification is about and marks the given ones read. */
+  function openNotification(n: AppNotification, related: AppNotification[]) {
+    const ids = related.filter((r) => !r.read_at).map((r) => r.id);
+    if (ids.length) markRead.mutate(ids);
     setOpen(false);
     if (n.kind === "category_deleted") {
       // Its tasks are now the uncategorised ones of that department.
@@ -360,11 +408,19 @@ export function NotificationBell({
     }
   }
 
+  const when = (n: AppNotification) =>
+    formatDistanceToNow(new Date(n.created_at), {
+      addSuffix: true,
+      locale: vi,
+    });
+
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
         <button
-          aria-label={unread ? `Thông báo, ${unread} chưa đọc` : "Thông báo"}
+          aria-label={
+            unread ? `Thông báo, ${unread} công việc có tin mới` : "Thông báo"
+          }
           className={cn(
             "relative flex h-10 w-10 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground",
             className,
@@ -395,25 +451,38 @@ export function NotificationBell({
             </Button>
           )}
         </div>
-        {notifications.length === 0 ? (
+        {groups.length === 0 ? (
           <p className="px-3 py-8 text-center text-sm text-muted-foreground">
             Chưa có thông báo nào.
           </p>
         ) : (
           <ul className="max-h-[min(28rem,70vh)] overflow-y-auto">
-            {notifications.map((n) => {
+            {groups.map((g) => {
+              const [n, ...older] = g.items;
+              const name = nameOf(n.actor_id);
               const actor = profileOf(n.actor_id);
-              const name = actor?.full_name ?? actor?.email ?? "Ai đó";
               const Icon = KIND_ICON[n.kind];
+              const isOpen = expanded.has(g.key);
+              const olderUnread = older.filter((o) => !o.read_at).length;
+              const others = [
+                ...new Set(
+                  older
+                    .map((o) => o.actor_id)
+                    .filter((id) => id && id !== n.actor_id),
+                ),
+              ].map(nameOf);
               return (
-                <li key={n.id}>
+                <li
+                  key={g.key}
+                  className={cn(
+                    "border-b last:border-b-0",
+                    g.unread > 0 && "bg-primary/5",
+                  )}
+                >
                   <button
                     type="button"
-                    onClick={() => openNotification(n)}
-                    className={cn(
-                      "flex w-full gap-3 px-3 py-2.5 text-left transition-colors hover:bg-accent",
-                      !n.read_at && "bg-primary/5",
-                    )}
+                    onClick={() => openNotification(n, g.items)}
+                    className="flex w-full gap-3 px-3 py-2.5 text-left transition-colors hover:bg-accent"
                   >
                     <span className="relative shrink-0">
                       <Avatar className="h-8 w-8">
@@ -429,23 +498,66 @@ export function NotificationBell({
                       </span>
                     </span>
                     <span className="min-w-0 flex-1 text-xs leading-relaxed text-muted-foreground">
-                      <span className="font-medium text-foreground">{name}</span>{" "}
-                      {describe(n, (id) => {
-                        const p = profileOf(id);
-                        return p?.full_name ?? p?.email ?? "ai đó";
-                      })}
+                      <span className="font-medium text-foreground">
+                        {name}
+                      </span>{" "}
+                      {describe(n, (id) => nameOf(id))}
                       <span className="mt-0.5 block text-[11px]">
-                        {formatDistanceToNow(new Date(n.created_at), {
-                          addSuffix: true,
-                          locale: vi,
-                        })}
+                        {when(n)}
                         {n.data.department && <> · {n.data.department}</>}
                       </span>
                     </span>
-                    {!n.read_at && (
+                    {g.unread > 0 && (
                       <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-primary" />
                     )}
                   </button>
+                  {older.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => toggle(g.key)}
+                      aria-expanded={isOpen}
+                      className="flex w-full items-center gap-1 py-1.5 pl-14 pr-3 text-left text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                    >
+                      <ChevronDown
+                        className={cn(
+                          "h-3.5 w-3.5 shrink-0 transition-transform",
+                          isOpen && "rotate-180",
+                        )}
+                      />
+                      <span className="truncate">
+                        {isOpen ? "Ẩn " : "+"}
+                        {older.length} thông báo khác
+                        {olderUnread > 0 && ` (${olderUnread} chưa đọc)`}
+                        {!isOpen &&
+                          others.length > 0 &&
+                          ` · từ ${others.join(", ")}`}
+                      </span>
+                    </button>
+                  )}
+                  {isOpen && (
+                    <ul className="pb-1">
+                      {older.map((o) => (
+                        <li key={o.id}>
+                          <button
+                            type="button"
+                            onClick={() => openNotification(o, g.items)}
+                            className="flex w-full gap-2 py-1.5 pl-14 pr-3 text-left text-[11px] leading-relaxed text-muted-foreground transition-colors hover:bg-accent"
+                          >
+                            <span className="min-w-0 flex-1">
+                              <span className="font-medium text-foreground">
+                                {nameOf(o.actor_id)}
+                              </span>{" "}
+                              {describe(o, (id) => nameOf(id))}
+                              <span className="block">{when(o)}</span>
+                            </span>
+                            {!o.read_at && (
+                              <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
+                            )}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </li>
               );
             })}
