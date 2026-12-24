@@ -60,7 +60,10 @@ const EMPTY_FIELDS: EmailFields = {
   recipient: "",
 };
 
-async function copyHtmlAndPlain(htmlText: string, plain: string): Promise<void> {
+async function copyHtmlAndPlain(
+  htmlText: string,
+  plain: string,
+): Promise<boolean> {
   try {
     await navigator.clipboard.write([
       new ClipboardItem({
@@ -68,27 +71,34 @@ async function copyHtmlAndPlain(htmlText: string, plain: string): Promise<void> 
         "text/plain": new Blob([plain], { type: "text/plain" }),
       }),
     ]);
+    return true;
   } catch {
     // Fallback for browsers that restrict the async clipboard API.
-    const holder = document.createElement("div");
-    holder.innerHTML = htmlText;
-    holder.style.position = "fixed";
-    holder.style.left = "-9999px";
-    document.body.appendChild(holder);
-    const range = document.createRange();
-    range.selectNodeContents(holder);
-    const sel = window.getSelection();
-    sel?.removeAllRanges();
-    sel?.addRange(range);
-    document.execCommand("copy");
-    sel?.removeAllRanges();
-    holder.remove();
+    let handled = false;
+    const onCopy = (e: ClipboardEvent) => {
+      if (!e.clipboardData) return;
+      e.preventDefault();
+      e.clipboardData.setData("text/html", htmlText);
+      e.clipboardData.setData("text/plain", plain);
+      handled = true;
+    };
+    document.addEventListener("copy", onCopy, { once: true });
+    let ok = false;
+    try {
+      ok = document.execCommand("copy");
+    } catch {
+      ok = false;
+    } finally {
+      document.removeEventListener("copy", onCopy);
+    }
+    return ok && handled;
   }
 }
 
 export function EmailComposer({ userId }: { userId: string }) {
   const editorRef = useRef<EmailEditorHandle | null>(null);
   const manualPickRef = useRef(false);
+  const pairIdRef = useRef<EmailLanguagePairId>("vi");
   const skipNextSaveRef = useRef(false);
 
   const [hydrated, setHydrated] = useState(false);
@@ -128,6 +138,7 @@ export function EmailComposer({ userId }: { userId: string }) {
     const draft = readEmailDraft(userId);
     if (draft) {
       manualPickRef.current = draft.manualPick;
+      pairIdRef.current = draft.pairId;
       setTemplateId(draft.templateId);
       setPairId(draft.pairId);
       setFields(draft.fields);
@@ -193,18 +204,20 @@ export function EmailComposer({ userId }: { userId: string }) {
     if (manualPickRef.current) return;
 
     const detected = detectLanguagePair(nextBlocks);
-    if (detected && detected !== pairId) {
+    if (detected && detected !== pairIdRef.current) {
+      pairIdRef.current = detected;
       setPairId(detected);
       const label = getLanguagePair(detected).label;
       toast.info(
         `Đã tự chọn: ${label} (đổi lại ở ô Ngôn ngữ email nếu chưa đúng).`,
       );
     }
-  }, [pairId]);
+  }, []);
 
   const handlePairChange = (value: string) => {
     const nextPair = value as EmailLanguagePairId;
     manualPickRef.current = !(editorRef.current?.isEmpty() ?? true);
+    pairIdRef.current = nextPair;
     setPairId(nextPair);
     setOverrides({});
   };
@@ -232,7 +245,11 @@ export function EmailComposer({ userId }: { userId: string }) {
         : renderHtml(items, indentAll),
     );
     const plain = plainText(items, indentAll);
-    await copyHtmlAndPlain(htmlText, plain);
+    const copied = await copyHtmlAndPlain(htmlText, plain);
+    if (!copied) {
+      toast.error("Không thể sao chép vào bộ nhớ tạm. Vui lòng thử lại.");
+      return;
+    }
 
     const missing = whole ? countMissingFields(fields) : 0;
     const msg =
@@ -276,7 +293,7 @@ export function EmailComposer({ userId }: { userId: string }) {
             <ArrowLeft className="h-4 w-4" />
             Công cụ
           </Link>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight">
+          <h1 className="mt-1 text-xl font-semibold tracking-tight sm:text-2xl">
             Soạn email theo mẫu
           </h1>
           <p className="text-sm text-muted-foreground">

@@ -10,9 +10,11 @@ import { STAFF_TOOLS } from "@/modules/tools/tools";
 
 export default function ToolsPage() {
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Công cụ</h1>
+        <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">
+          Công cụ
+        </h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Các tiện ích nội bộ hỗ trợ công việc hằng ngày.
         </p>
