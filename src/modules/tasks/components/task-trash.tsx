@@ -108,7 +108,7 @@ export function TaskTrash() {
                         </Badge>
                         <span>Tiến độ {t.manual_progress}%</span>
                         {t.department && <span>· {t.department}</span>}
-                        {meeting && <span>· Họp: {meeting}</span>}
+                        {meeting && <span>· Họp gần nhất: {meeting}</span>}
                       </div>
                       <p className="text-xs text-muted-foreground">
                         {nameOf(t.deleted_by)} xoá lúc{" "}

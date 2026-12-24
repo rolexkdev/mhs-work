@@ -36,8 +36,10 @@ import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useProfiles } from "@/modules/auth/use-profiles";
 import {
   useMeetings,
+  useTaskMeetings,
   useUnlinkTaskFromMeeting,
 } from "@/modules/meetings/hooks";
+import { meetingProgressLabel } from "@/modules/meetings/meeting-links";
 import {
   useTasks,
   useUpdateTask,
@@ -238,6 +240,16 @@ export function TasksWorkspace({ meetingId }: { meetingId?: string }) {
 
   const { data: profiles = [] } = useProfiles();
   const { data: meetings = [] } = useMeetings();
+  const { data: taskMeetings = [] } = useTaskMeetings();
+  const meetingsById = useMemo(
+    () => new Map(meetings.map((m) => [m.id, m])),
+    [meetings],
+  );
+  const meetingLabelOf = useMemo(() => {
+    if (!meetingId) return undefined;
+    return (taskId: string) =>
+      meetingProgressLabel(taskId, meetingId, taskMeetings, meetingsById);
+  }, [meetingId, taskMeetings, meetingsById]);
   const {
     data: categories = [],
     isLoading: categoriesLoading,
@@ -713,6 +725,7 @@ export function TasksWorkspace({ meetingId }: { meetingId?: string }) {
           onUnlinkMeeting={
             meetingId ? (t) => setPendingUnlink(t) : undefined
           }
+          meetingLabelOf={meetingLabelOf}
         />
       )}
 
