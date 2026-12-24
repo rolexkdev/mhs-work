@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { AlertCircle, RefreshCw } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -58,9 +59,12 @@ export function MeetingFormDialog({
   const updateMeeting = useUpdateMeeting();
   const linkTasks = useLinkTasksToMeeting();
 
-  const { data: tasks = [], isLoading: tasksLoading } = useTasks();
-  const { data: meetings = [], isLoading: meetingsLoading } = useMeetings();
-  const { data: links = [], isLoading: linksLoading } = useTaskMeetings();
+  const tasksQuery = useTasks();
+  const meetingsQuery = useMeetings();
+  const linksQuery = useTaskMeetings();
+  const tasks = useMemo(() => tasksQuery.data ?? [], [tasksQuery.data]);
+  const meetings = useMemo(() => meetingsQuery.data ?? [], [meetingsQuery.data]);
+  const links = useMemo(() => linksQuery.data ?? [], [linksQuery.data]);
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -74,7 +78,19 @@ export function MeetingFormDialog({
     [meetings],
   );
 
-  const pickerLoading = !isEdit && (tasksLoading || meetingsLoading || linksLoading);
+  const pickerReady =
+    isEdit ||
+    (tasksQuery.isSuccess && meetingsQuery.isSuccess && linksQuery.isSuccess);
+  const pickerError =
+    !isEdit &&
+    (tasksQuery.isError || meetingsQuery.isError || linksQuery.isError);
+  const pickerLoading = !isEdit && !pickerReady && !pickerError;
+
+  const retryPickerLoad = () => {
+    if (tasksQuery.isError) void tasksQuery.refetch();
+    if (meetingsQuery.isError) void meetingsQuery.refetch();
+    if (linksQuery.isError) void linksQuery.refetch();
+  };
 
   useEffect(() => {
     if (!open) {
@@ -90,14 +106,14 @@ export function MeetingFormDialog({
     setTaskIds([]);
   }, [open, meeting]);
 
-  // Pre-tick unfinished carried-over tasks once per dialog opening, right after
-  // tasks, meetings and links finish loading. Refetches / Realtime never re-tick.
+  // Pre-tick unfinished carried-over tasks once per dialog opening, only after
+  // all three queries succeed. Refetches / Realtime never re-tick.
   useEffect(() => {
-    if (!open || isEdit || preselectedRef.current || pickerLoading) return;
+    if (!open || isEdit || preselectedRef.current || !pickerReady) return;
     preselectedRef.current = true;
     const ids = carryOverTasks(tasks, links, meetingsById).map((c) => c.task.id);
     setTaskIds(ids);
-  }, [open, isEdit, pickerLoading, tasks, links, meetingsById]);
+  }, [open, isEdit, pickerReady, tasks, links, meetingsById]);
 
   const pending =
     createMeeting.isPending || updateMeeting.isPending || linkTasks.isPending;
@@ -105,7 +121,7 @@ export function MeetingFormDialog({
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!title.trim()) return;
-    if (!isEdit && (pickerLoading || !preselectedRef.current)) return;
+    if (!isEdit && (!pickerReady || !preselectedRef.current)) return;
     void save();
   }
 
@@ -213,7 +229,26 @@ export function MeetingFormDialog({
           {!isEdit && (
             <div className="min-w-0 space-y-1.5">
               <Label>Gắn công việc vào cuộc họp</Label>
-              <TaskPicker selected={taskIds} onChange={setTaskIds} />
+              {pickerError ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
+                  <span className="flex items-center gap-1.5">
+                    <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                    Không thể tải danh sách công việc còn tồn. Vui lòng thử lại.
+                  </span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-7 px-2 text-xs text-foreground"
+                    onClick={retryPickerLoad}
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    Thử lại
+                  </Button>
+                </div>
+              ) : (
+                <TaskPicker selected={taskIds} onChange={setTaskIds} />
+              )}
             </div>
           )}
 
@@ -225,7 +260,7 @@ export function MeetingFormDialog({
             >
               Huỷ
             </Button>
-            <Button type="submit" disabled={pending || pickerLoading}>
+            <Button type="submit" disabled={pending || !pickerReady}>
               {pending
                 ? "Đang lưu..."
                 : pickerLoading

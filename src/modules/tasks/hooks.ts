@@ -28,7 +28,7 @@ export interface TaskQueryFilters {
 }
 
 const LINK_PAGE_SIZE = 1000;
-const TASK_IN_CHUNK = 200;
+const TASK_IN_CHUNK = 100;
 
 async function fetchMeetingTaskIds(meetingId: string): Promise<string[]> {
   const supabase = createClient();

@@ -1,9 +1,10 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Search } from "lucide-react";
+import { AlertCircle, RefreshCw, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { norm } from "@/lib/text";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { TASK_STATUS_META } from "@/modules/tasks/constants";
@@ -33,12 +34,25 @@ export function TaskPicker({
   /** Height of the scrolling list; defaults to a compact 16rem. */
   listClassName?: string;
 }) {
-  const { data: tasks = [], isLoading: tasksLoading } = useTasks();
-  const { data: meetings = [], isLoading: meetingsLoading } = useMeetings();
-  const { data: links = [], isLoading: linksLoading } = useTaskMeetings();
+  const tasksQuery = useTasks();
+  const meetingsQuery = useMeetings();
+  const linksQuery = useTaskMeetings();
+  const tasks = useMemo(() => tasksQuery.data ?? [], [tasksQuery.data]);
+  const meetings = useMemo(() => meetingsQuery.data ?? [], [meetingsQuery.data]);
+  const links = useMemo(() => linksQuery.data ?? [], [linksQuery.data]);
   const [query, setQuery] = useState("");
 
-  const isLoading = tasksLoading || meetingsLoading || linksLoading;
+  const isError =
+    tasksQuery.isError || meetingsQuery.isError || linksQuery.isError;
+  const isLoading =
+    !isError &&
+    (tasksQuery.isLoading || meetingsQuery.isLoading || linksQuery.isLoading);
+
+  const retryLoad = () => {
+    if (tasksQuery.isError) void tasksQuery.refetch();
+    if (meetingsQuery.isError) void meetingsQuery.refetch();
+    if (linksQuery.isError) void linksQuery.refetch();
+  };
 
   const meetingsById = useMemo(
     () => new Map(meetings.map((m) => [m.id, m])),
@@ -159,7 +173,24 @@ export function TaskPicker({
       </div>
 
       <div className={cn("overflow-y-auto rounded-md border", listClassName)}>
-        {isLoading ? (
+        {isError ? (
+          <div className="flex flex-col items-start gap-2 p-3 text-xs text-destructive">
+            <p className="flex items-center gap-1.5">
+              <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+              Không thể tải danh sách công việc. Vui lòng thử lại.
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-7 px-2 text-xs text-foreground"
+              onClick={retryLoad}
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              Thử lại
+            </Button>
+          </div>
+        ) : isLoading ? (
           <p className="p-3 text-xs text-muted-foreground">Đang tải...</p>
         ) : totalVisible === 0 ? (
           <p className="p-3 text-xs text-muted-foreground">

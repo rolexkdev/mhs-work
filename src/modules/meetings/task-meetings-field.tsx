@@ -181,9 +181,11 @@ export function TaskMeetingsField({
                           : "—"}
                       </span>
                     </span>
-                    <span className="tabular-nums">
-                      · Thêm ngày {formatDate(link.added_at)}
-                    </span>
+                    {link.added_at && (
+                      <span className="tabular-nums">
+                        · Thêm ngày {formatDate(link.added_at)}
+                      </span>
+                    )}
                   </div>
                 </div>
 

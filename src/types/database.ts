@@ -55,7 +55,7 @@ export type Meeting = Timestamps & {
 export type TaskMeeting = {
   task_id: string;
   meeting_id: string;
-  added_at: string;
+  added_at: string | null;
   added_by: string | null;
   recorded_status: TaskStatus | null;
   recorded_progress: number | null;

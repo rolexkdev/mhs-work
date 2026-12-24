@@ -23,7 +23,7 @@
 create table if not exists public.task_meetings (
   task_id           uuid not null references public.tasks (id) on delete cascade,
   meeting_id        uuid not null references public.meetings (id) on delete cascade,
-  added_at          timestamptz not null default now(),
+  added_at          timestamptz default now(),
   added_by          uuid references public.profiles (id) on delete set null,
   recorded_status   public.task_status,
   recorded_progress integer check (
@@ -31,6 +31,10 @@ create table if not exists public.task_meetings (
   ),
   primary key (task_id, meeting_id)
 );
+
+-- Keep reruns over an earlier NOT NULL definition nullable (backfilled links
+-- have unknown join dates).
+alter table public.task_meetings alter column added_at drop not null;
 
 create index if not exists idx_task_meetings_meeting
   on public.task_meetings (meeting_id, task_id);
@@ -83,7 +87,7 @@ begin
     insert into public.task_meetings (
       task_id, meeting_id, added_at, added_by, recorded_status, recorded_progress
     )
-    select t.id, t.meeting_id, t.created_at, t.created_by, null, null
+    select t.id, t.meeting_id, null, null, null, null
       from public.tasks t
      where t.meeting_id is not null
     on conflict (task_id, meeting_id) do nothing;
