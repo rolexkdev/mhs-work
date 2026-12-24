@@ -27,9 +27,15 @@ import {
 } from "@/components/ui/select";
 import { EmailEditor, type EmailEditorHandle } from "./email-editor";
 import {
+  clearEmailDraft,
+  readEmailDraft,
+  writeEmailDraft,
+} from "./draft";
+import {
   buildParagraphs,
   countMissingFields,
   detectLanguagePair,
+  editorHtml,
   emailHtml,
   plainText,
   renderHtml,
@@ -81,12 +87,11 @@ async function copyHtmlAndPlain(htmlText: string, plain: string): Promise<void> 
 }
 
 export function EmailComposer({ userId }: { userId: string }) {
-  // userId will be used in Step 3 for the per-user draft key.
-  void userId;
-
   const editorRef = useRef<EmailEditorHandle | null>(null);
   const manualPickRef = useRef(false);
+  const skipNextSaveRef = useRef(false);
 
+  const [hydrated, setHydrated] = useState(false);
   const [templateId, setTemplateId] = useState<EmailTemplateId>("mau-1");
   const [pairId, setPairId] = useState<EmailLanguagePairId>("vi");
   const [fields, setFields] = useState<EmailFields>(EMPTY_FIELDS);
@@ -117,6 +122,42 @@ export function EmailComposer({ userId }: { userId: string }) {
   useEffect(() => {
     fetchImages();
   }, [fetchImages]);
+
+  // Restore saved draft without triggering the edit handler (preserves overrides and manual language pick).
+  useEffect(() => {
+    const draft = readEmailDraft(userId);
+    if (draft) {
+      manualPickRef.current = draft.manualPick;
+      setTemplateId(draft.templateId);
+      setPairId(draft.pairId);
+      setFields(draft.fields);
+      setIndentAll(draft.indentAll);
+      setBlocks(draft.blocks);
+      setOverrides(draft.overrides);
+      editorRef.current?.setHtml(draft.contentHtml);
+    } else {
+      skipNextSaveRef.current = true;
+    }
+    setHydrated(true);
+  }, [userId]);
+
+  // Save synchronously on every change (no debounce, so sign-out cannot be raced by a late save).
+  useEffect(() => {
+    if (!hydrated) return;
+    if (skipNextSaveRef.current) {
+      skipNextSaveRef.current = false;
+      return;
+    }
+    writeEmailDraft(userId, {
+      templateId,
+      pairId,
+      manualPick: manualPickRef.current,
+      fields,
+      indentAll,
+      contentHtml: editorHtml(blocks),
+      overrides,
+    });
+  }, [hydrated, userId, templateId, pairId, fields, indentAll, blocks, overrides]);
 
   const pair = getLanguagePair(pairId);
   const bilingual = pair.languages.length > 1;
@@ -203,6 +244,8 @@ export function EmailComposer({ userId }: { userId: string }) {
   };
 
   const handleConfirmClear = () => {
+    skipNextSaveRef.current = true;
+    clearEmailDraft(userId);
     setFields(EMPTY_FIELDS);
     setOverrides({});
     setBlocks([]);

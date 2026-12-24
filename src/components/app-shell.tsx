@@ -34,12 +34,14 @@ import { ProfileDialog } from "@/modules/auth/profile-dialog";
 import { NotificationBell } from "@/modules/notifications/notification-bell";
 import { signOut } from "@/modules/auth/actions";
 import { unlinkThisDevice } from "@/modules/notifications/push-hooks";
+import { clearAllEmailDrafts } from "@/modules/tools/email/draft";
 import { FEATURES } from "@/lib/features";
 import type { UserRole } from "@/types/database";
 
-/** Signs out after forgetting this device, so it stops getting pushes. */
+/** Signs out after forgetting this device and clearing local email drafts. */
 async function signOutDevice() {
   await unlinkThisDevice();
+  clearAllEmailDrafts();
   await signOut();
 }
 
