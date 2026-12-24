@@ -8,11 +8,12 @@ import { formatDate } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { TASK_STATUS_META } from "@/modules/tasks/constants";
 import {
   useLinkTasksToMeeting,
@@ -26,7 +27,7 @@ import type { Meeting } from "@/types/database";
  * Full meeting trail for a task inside TaskDetailPanel:
  * - Summary line from 2 meetings on ("Qua n kỳ họp, từ dd/MM/yyyy")
  * - Oldest-first list with date, meeting link, recorded status & progress, added date
- * - Add to another meeting (DropdownMenu sharing the Sheet's Radix layer) and remove with confirmation
+ * - Add to another meeting (Select, matching other pickers in the Sheet) and remove with confirmation
  */
 export function TaskMeetingsField({
   taskId,
@@ -97,42 +98,42 @@ export function TaskMeetingsField({
           )}
         </div>
 
-        {/* Non-modal so clicking inside the parent Sheet closes only this menu, not the Sheet. */}
-        <DropdownMenu modal={false} open={addOpen} onOpenChange={setAddOpen}>
-          <DropdownMenuTrigger asChild>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-7 shrink-0 px-2 text-xs"
-              disabled={
-                !linksQuery.isSuccess ||
-                availableMeetings.length === 0 ||
-                linkTasks.isPending
-              }
-            >
-              <Plus className="h-3.5 w-3.5" />
-              Thêm cuộc họp
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent
+        <Select
+          value=""
+          open={addOpen}
+          onOpenChange={setAddOpen}
+          onValueChange={handleAdd}
+          disabled={
+            !linksQuery.isSuccess ||
+            availableMeetings.length === 0 ||
+            linkTasks.isPending
+          }
+        >
+          <SelectTrigger
+            aria-label="Thêm cuộc họp"
+            className="h-7 w-auto shrink-0 gap-1.5 bg-background px-2 text-xs font-medium shadow-none hover:bg-accent hover:text-accent-foreground"
+          >
+            <Plus className="h-3.5 w-3.5 shrink-0" />
+            <SelectValue placeholder="Thêm cuộc họp" />
+          </SelectTrigger>
+          <SelectContent
             align="end"
-            className="max-h-60 w-72 max-w-[calc(100vw-2rem)] overflow-y-auto"
+            className="w-72 max-w-[calc(100vw-2rem)]"
           >
             {availableMeetings.map((m) => (
-              <DropdownMenuItem
+              <SelectItem
                 key={m.id}
-                onSelect={() => handleAdd(m.id)}
-                className="flex flex-col items-start gap-0.5 py-1.5"
+                value={m.id}
+                className="[&>span:last-child]:min-w-0 [&>span:last-child]:flex-1"
               >
-                <span className="w-full truncate font-medium">{m.title}</span>
-                <span className="text-xs text-muted-foreground">
+                <span className="block truncate font-medium">{m.title}</span>
+                <span className="block text-xs text-muted-foreground">
                   {formatDate(m.meeting_date)}
                 </span>
-              </DropdownMenuItem>
+              </SelectItem>
             ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
+          </SelectContent>
+        </Select>
       </div>
 
       {linksQuery.isError ? (
