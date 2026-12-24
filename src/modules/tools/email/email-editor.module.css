@@ -1,0 +1,52 @@
+.editor {
+  position: relative;
+  height: 420px;
+  overflow: auto;
+  resize: vertical;
+  padding: 10px 12px;
+  font-family: "Times New Roman", SimSun, serif;
+  font-size: 16px;
+  line-height: 1.5;
+  outline: none;
+  word-break: break-word;
+}
+
+.editor p,
+.editor div {
+  margin: 0 0 8px;
+}
+
+.editor ul {
+  list-style-type: disc;
+  margin: 0 0 8px;
+  padding-left: 28px;
+}
+
+.editor ol {
+  list-style-type: decimal;
+  margin: 0 0 8px;
+  padding-left: 28px;
+}
+
+.editor [data-indent] {
+  text-indent: 2em;
+}
+
+.editor [data-dash] {
+  padding-left: 1em;
+}
+
+.editor [data-dash]::before {
+  content: "–\00a0\00a0";
+}
+
+.editor[data-blank="true"]::before {
+  content: attr(data-placeholder);
+  color: #9aa0a6;
+  white-space: pre-line;
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  top: 10px;
+  pointer-events: none;
+}

@@ -12,7 +12,7 @@ only Supabase Edge Functions (`supabase/functions/`) and the Zalo proxy `zalo-br
 - Test on the local Supabase copy, never production: `npm run db:start`, `db:pull`, `db:restore` (README). Run new migrations locally first.
 
 ## Structure
-- `src/app/(app)/`: authenticated routes (dashboard, meetings, tasks, documents, updates, accounts = admin only); `src/app/login/`.
+- `src/app/(app)/`: authenticated routes (dashboard, meetings, tasks, documents, updates, tools, accounts = admin only); `src/app/login/`.
 - `src/modules/<domain>/`: feature code, TanStack Query hooks (`hooks.ts`, `*-hooks.ts`) and components.
 - `src/lib/supabase/`: `client.ts` (browser), `server.ts` (server), `admin.ts` (service role, bypasses RLS).
 - `src/lib/query-keys.ts` (all query keys), `src/lib/errors.ts` (`friendlyError()`), `src/store/ui-store.ts` (Zustand UI state).
@@ -47,3 +47,4 @@ only Supabase Edge Functions (`supabase/functions/`) and the Zalo proxy `zalo-br
 - Categories (0031) are per department (`task_categories`); only `is_leader_or_admin()` manages them. Task dates are validated client-side only (`src/modules/tasks/dates.ts`).
 - Documents: progress changes only via security definer RPCs (0018–0020, 0022, 0026), all requiring `can_update_document(id)`; `can_manage_documents()` = admin or `is_doc_manager` (0032). Client mirrors it with `useCanManageDocuments()` / `canUpdateDocument()`. `doc_undo` keeps no history.
 - Zalo rejects non-Vietnamese IPs: Edge Functions call Zalo through `zalo-bridge`; read `zalo-bridge/README.md` first.
+- Staff tools (`/tools/email`): email templates live in `src/modules/tools/email/templates.ts` (images in `public/email/`); the generated HTML (`<font>` tags, em-space indents, single-cell 900px table) is tuned for Zimbra webmail — do not simplify it without re-testing in Zimbra.
