@@ -34,7 +34,10 @@ import {
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useProfiles } from "@/modules/auth/use-profiles";
-import { useMeetings } from "@/modules/meetings/hooks";
+import {
+  useMeetings,
+  useUnlinkTaskFromMeeting,
+} from "@/modules/meetings/hooks";
 import {
   useTasks,
   useUpdateTask,
@@ -166,6 +169,7 @@ export function TasksWorkspace({ meetingId }: { meetingId?: string }) {
   const [detailOpen, setDetailOpen] = useState(false);
   const [reviewTask, setReviewTask] = useState<Task | null>(null);
   const [pendingDelete, setPendingDelete] = useState<Task | null>(null);
+  const [pendingUnlink, setPendingUnlink] = useState<Task | null>(null);
   const [exporting, setExporting] = useState(false);
   // Trên điện thoại các bộ lọc nằm trong một tấm kéo từ đáy, không bày ra hàng ngang.
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
@@ -289,6 +293,7 @@ export function TasksWorkspace({ meetingId }: { meetingId?: string }) {
 
   const updateTask = useUpdateTask();
   const deleteTask = useDeleteTask();
+  const unlinkTaskFromMeeting = useUnlinkTaskFromMeeting();
 
   const nameById = useMemo(() => {
     const m = new Map<string, string>();
@@ -706,9 +711,7 @@ export function TasksWorkspace({ meetingId }: { meetingId?: string }) {
           canHideWeek={period.mode === "week"}
           onToggleWeekHidden={handleToggleWeekHidden}
           onUnlinkMeeting={
-            meetingId
-              ? (t) => handlePatch(t.id, { meeting_id: null })
-              : undefined
+            meetingId ? (t) => setPendingUnlink(t) : undefined
           }
         />
       )}
@@ -853,6 +856,26 @@ export function TasksWorkspace({ meetingId }: { meetingId?: string }) {
         taskTitle={reviewTask?.title}
         open={!!reviewTask}
         onOpenChange={(v) => !v && setReviewTask(null)}
+      />
+      <ConfirmDialog
+        open={!!pendingUnlink}
+        onOpenChange={(v) => !v && setPendingUnlink(null)}
+        title="Gỡ công việc khỏi cuộc họp?"
+        description={
+          pendingUnlink
+            ? `"${pendingUnlink.title}" sẽ bị gỡ khỏi cuộc họp này và mất mốc tiến độ đã ghi nhận. Công việc vẫn giữ nguyên ở các cuộc họp khác.`
+            : undefined
+        }
+        confirmLabel="Gỡ khỏi họp"
+        destructive
+        onConfirm={() => {
+          if (pendingUnlink && meetingId) {
+            unlinkTaskFromMeeting.mutate({
+              taskId: pendingUnlink.id,
+              meetingId,
+            });
+          }
+        }}
       />
       <ConfirmDialog
         open={!!pendingDelete}

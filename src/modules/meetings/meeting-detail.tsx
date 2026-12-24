@@ -177,7 +177,7 @@ export function MeetingDetail({ id }: { id: string }) {
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
         title="Xoá cuộc họp?"
-        description="Các công việc của cuộc họp vẫn được giữ lại nhưng không còn thuộc cuộc họp nào. Đầu mục lưu trữ sẽ bị xoá cùng cuộc họp, và lịch sử của các việc sẽ không còn hiện tên cuộc họp này. Không thể hoàn tác."
+        description="Các công việc của cuộc họp vẫn được giữ lại và giữ nguyên ở các cuộc họp khác. Đầu mục lưu trữ sẽ bị xoá cùng cuộc họp, và lịch sử của các việc sẽ không còn hiện tên cuộc họp này. Không thể hoàn tác."
         confirmLabel="Xoá"
         destructive
         onConfirm={() =>
