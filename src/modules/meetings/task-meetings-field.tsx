@@ -97,7 +97,8 @@ export function TaskMeetingsField({
           )}
         </div>
 
-        <DropdownMenu open={addOpen} onOpenChange={setAddOpen}>
+        {/* Non-modal so clicking inside the parent Sheet closes only this menu, not the Sheet. */}
+        <DropdownMenu modal={false} open={addOpen} onOpenChange={setAddOpen}>
           <DropdownMenuTrigger asChild>
             <Button
               type="button"
