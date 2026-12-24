@@ -35,6 +35,8 @@ export const EMAIL_FIELD_PLACEHOLDERS = {
 const CONTENT_PLACEHOLDER = '<p style="margin:0 0 14px 0;">[Nội dung]</p>';
 const CID_RE = /cid:([\w-]+)@sikico/g;
 
+export type EmailAlign = "left" | "center" | "right" | "justify";
+
 export interface EmailRun {
   text: string;
   b?: boolean;
@@ -47,7 +49,7 @@ export interface EmailBlock {
   list?: "ul" | "ol";
   indent?: boolean;
   dash?: boolean;
-  align?: string;
+  align?: EmailAlign;
   runs: EmailRun[];
   text: string;
 }
@@ -69,11 +71,25 @@ interface WalkContext {
   list?: "ul" | "ol";
   indent?: boolean;
   dash?: boolean;
-  align?: string;
+  align?: EmailAlign;
   b?: boolean;
   i?: boolean;
   u?: boolean;
   s?: boolean;
+}
+
+function parseAlign(raw: string | null | undefined): EmailAlign | undefined {
+  if (!raw) return undefined;
+  const value = raw.trim().toLowerCase();
+  if (
+    value === "left" ||
+    value === "center" ||
+    value === "right" ||
+    value === "justify"
+  ) {
+    return value;
+  }
+  return undefined;
 }
 
 export function escapeHtml(s: string): string {
@@ -187,10 +203,11 @@ export function readBlocks(root: Node): EmailBlock[] {
         next.indent = true;
       }
       if (el.hasAttribute("data-dash")) next.dash = true;
-      const align =
+      const rawAlign =
         (css.match(/text-align:\s*(center|right|justify|left)/i) || [])[1] ||
         el.getAttribute("align");
-      if (align) next.align = align.toLowerCase();
+      const align = parseAlign(rawAlign);
+      if (align) next.align = align;
     }
     el.childNodes.forEach((child) => walk(child, next));
     if (BLOCK.test(tag)) flush();
