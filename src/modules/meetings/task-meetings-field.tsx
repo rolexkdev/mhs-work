@@ -2,16 +2,17 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { CalendarDays, Plus, X } from "lucide-react";
+import { AlertCircle, CalendarDays, Plus, RefreshCw, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatDate } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { TASK_STATUS_META } from "@/modules/tasks/constants";
 import {
   useLinkTasksToMeeting,
@@ -25,7 +26,7 @@ import type { Meeting } from "@/types/database";
  * Full meeting trail for a task inside TaskDetailPanel:
  * - Summary line from 2 meetings on ("Qua n kỳ họp, từ dd/MM/yyyy")
  * - Oldest-first list with date, meeting link, recorded status & progress, added date
- * - Add to another meeting (popover) and remove with confirmation
+ * - Add to another meeting (DropdownMenu sharing the Sheet's Radix layer) and remove with confirmation
  */
 export function TaskMeetingsField({
   taskId,
@@ -36,10 +37,11 @@ export function TaskMeetingsField({
   taskId: string;
   taskTitle: string;
   meetings: Meeting[];
-  /** Notifies parent Sheet so Escape closes the popover/dialog instead of the sheet. */
+  /** Notifies parent Sheet so Escape closes the menu/dialog instead of the sheet. */
   onOverlayOpenChange?: (open: boolean) => void;
 }) {
-  const { data: links = [] } = useTaskMeetings();
+  const linksQuery = useTaskMeetings();
+  const links = useMemo(() => linksQuery.data ?? [], [linksQuery.data]);
   const linkTasks = useLinkTasksToMeeting();
   const unlinkTask = useUnlinkTaskFromMeeting();
 
@@ -87,7 +89,7 @@ export function TaskMeetingsField({
         <div className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
           <CalendarDays className="h-4 w-4 shrink-0" />
           <span className="font-medium text-foreground">Cuộc họp</span>
-          {entries.length >= 2 && (
+          {linksQuery.isSuccess && entries.length >= 2 && (
             <span className="truncate text-xs text-muted-foreground">
               · Qua {entries.length} kỳ họp, từ{" "}
               {formatDate(entries[0].meeting.meeting_date)}
@@ -95,46 +97,63 @@ export function TaskMeetingsField({
           )}
         </div>
 
-        <Popover open={addOpen} onOpenChange={setAddOpen}>
-          <PopoverTrigger asChild>
+        <DropdownMenu open={addOpen} onOpenChange={setAddOpen}>
+          <DropdownMenuTrigger asChild>
             <Button
               type="button"
               variant="outline"
               size="sm"
               className="h-7 shrink-0 px-2 text-xs"
-              disabled={availableMeetings.length === 0 || linkTasks.isPending}
+              disabled={
+                !linksQuery.isSuccess ||
+                availableMeetings.length === 0 ||
+                linkTasks.isPending
+              }
             >
               <Plus className="h-3.5 w-3.5" />
               Thêm cuộc họp
             </Button>
-          </PopoverTrigger>
-          <PopoverContent align="end" className="w-72 p-1">
-            <div className="max-h-60 overflow-y-auto">
-              {availableMeetings.length === 0 ? (
-                <p className="p-2 text-xs text-muted-foreground">
-                  Công việc đã thuộc tất cả cuộc họp.
-                </p>
-              ) : (
-                availableMeetings.map((m) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => handleAdd(m.id)}
-                    className="flex w-full min-w-0 flex-col rounded-sm px-2 py-1.5 text-left text-sm hover:bg-accent hover:text-accent-foreground"
-                  >
-                    <span className="truncate font-medium">{m.title}</span>
-                    <span className="text-xs text-muted-foreground">
-                      {formatDate(m.meeting_date)}
-                    </span>
-                  </button>
-                ))
-              )}
-            </div>
-          </PopoverContent>
-        </Popover>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            align="end"
+            className="max-h-60 w-72 max-w-[calc(100vw-2rem)] overflow-y-auto"
+          >
+            {availableMeetings.map((m) => (
+              <DropdownMenuItem
+                key={m.id}
+                onSelect={() => handleAdd(m.id)}
+                className="flex flex-col items-start gap-0.5 py-1.5"
+              >
+                <span className="w-full truncate font-medium">{m.title}</span>
+                <span className="text-xs text-muted-foreground">
+                  {formatDate(m.meeting_date)}
+                </span>
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
 
-      {entries.length === 0 ? (
+      {linksQuery.isError ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-2.5 py-2 text-xs text-destructive">
+          <span className="flex items-center gap-1.5">
+            <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+            Không thể tải danh sách cuộc họp.
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-7 px-2 text-xs text-foreground"
+            onClick={() => void linksQuery.refetch()}
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            Thử lại
+          </Button>
+        </div>
+      ) : linksQuery.isLoading || !linksQuery.isSuccess ? (
+        <p className="text-xs text-muted-foreground">Đang tải...</p>
+      ) : entries.length === 0 ? (
         <p className="text-xs text-muted-foreground">Chưa gắn cuộc họp nào.</p>
       ) : (
         <ul className="space-y-1.5">

@@ -81,13 +81,18 @@ export function useTasks(filters: TaskQueryFilters = {}) {
           if (error) throw error;
           if (data) all.push(...data);
         }
-        all.sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0));
+        all.sort((a, b) => {
+          if (a.created_at !== b.created_at) {
+            return a.created_at < b.created_at ? 1 : -1;
+          }
+          return a.id < b.id ? 1 : a.id > b.id ? -1 : 0;
+        });
         return all;
       }
 
-      const { data, error } = await buildBaseQuery().order("created_at", {
-        ascending: false,
-      });
+      const { data, error } = await buildBaseQuery()
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false });
       if (error) throw error;
       return data ?? [];
     },
