@@ -54,6 +54,7 @@ import {
   type AssigneeOption,
   type Person,
 } from "@/modules/tasks/components/assignee-stack";
+import type { MeetingProgressLabel } from "@/modules/meetings/meeting-links";
 import type {
   Task,
   TaskStatus,
@@ -261,6 +262,7 @@ export function TaskListView({
   canHideWeek = false,
   onToggleWeekHidden,
   onUnlinkMeeting,
+  meetingLabelOf,
 }: {
   tasks: Task[];
   groupBy: GroupBy;
@@ -276,6 +278,8 @@ export function TaskListView({
   onToggleWeekHidden?: (t: Task) => void;
   /** Set on a meeting page: removes the task from the meeting (keeps the task). */
   onUnlinkMeeting?: (t: Task) => void;
+  /** Set on a meeting page: carry-over label shown under the task title. */
+  meetingLabelOf?: (taskId: string) => MeetingProgressLabel | null;
 }) {
   const groups = useMemo(
     () => buildGroups(tasks, groupBy, profiles, meetings, categories),
@@ -391,6 +395,7 @@ export function TaskListView({
                       onUnlinkMeeting={
                         onUnlinkMeeting ? () => onUnlinkMeeting(t) : undefined
                       }
+                      meetingLabel={meetingLabelOf?.(t.id) ?? null}
                     />
                   ))}
                 </div>
@@ -457,12 +462,36 @@ export function TaskListView({
                             <Circle className="h-4 w-4 shrink-0 text-muted-foreground hover:text-foreground" />
                           )}
                         </button>
-                        <EditableTitle
-                          value={t.title}
-                          isDone={isDone}
-                          onOpen={() => onOpen(t)}
-                          onRename={(title) => onPatch(t.id, { title })}
-                        />
+                        <div className="min-w-0 flex-1">
+                          <EditableTitle
+                            value={t.title}
+                            isDone={isDone}
+                            onOpen={() => onOpen(t)}
+                            onRename={(title) => onPatch(t.id, { title })}
+                          />
+                          {(() => {
+                            const lbl = meetingLabelOf?.(t.id);
+                            if (!lbl) return null;
+                            return (
+                              <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
+                                {lbl.prefixText}
+                                {lbl.progressText && (
+                                  <>
+                                    {" · "}
+                                    <span
+                                      className={cn(
+                                        lbl.unchanged &&
+                                          "font-medium text-amber-600 dark:text-amber-400",
+                                      )}
+                                    >
+                                      {lbl.progressText}
+                                    </span>
+                                  </>
+                                )}
+                              </p>
+                            );
+                          })()}
+                        </div>
                       </div>
 
                       {/* Phòng/Nhóm */}
@@ -607,6 +636,7 @@ function MobileTaskRow({
   canHideWeek,
   onToggleWeekHidden,
   onUnlinkMeeting,
+  meetingLabel,
 }: {
   task: Task;
   showDept: boolean;
@@ -617,6 +647,7 @@ function MobileTaskRow({
   canHideWeek?: boolean;
   onToggleWeekHidden?: () => void;
   onUnlinkMeeting?: () => void;
+  meetingLabel?: MeetingProgressLabel | null;
 }) {
   const isDone = t.status === "done";
   const due = dueLabel(t.due_date, { done: isDone || t.status === "pending" });
@@ -647,6 +678,25 @@ function MobileTaskRow({
         >
           {t.title}
         </p>
+
+        {meetingLabel && (
+          <p className="break-words text-[11px] text-muted-foreground">
+            {meetingLabel.prefixText}
+            {meetingLabel.progressText && (
+              <>
+                {" · "}
+                <span
+                  className={cn(
+                    meetingLabel.unchanged &&
+                      "font-medium text-amber-600 dark:text-amber-400",
+                  )}
+                >
+                  {meetingLabel.progressText}
+                </span>
+              </>
+            )}
+          </p>
+        )}
 
         <div className="flex flex-wrap items-center gap-1.5">
           <span

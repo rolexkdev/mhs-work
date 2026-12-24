@@ -1,5 +1,6 @@
 "use client";
 
+import { useMemo } from "react";
 import {
   useQuery,
   useMutation,
@@ -9,11 +10,62 @@ import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
 import { queryKeys } from "@/lib/query-keys";
 import { friendlyError } from "@/lib/errors";
-import type { Meeting } from "@/types/database";
-import type { Database } from "@/types/database";
+import { useTasks } from "@/modules/tasks/hooks";
+import {
+  countTasksByMeeting,
+  type MeetingTaskCount,
+} from "@/modules/meetings/meeting-links";
+import type { Database, Meeting, TaskMeeting } from "@/types/database";
+
+export type { MeetingTaskCount };
 
 type MeetingInsert = Database["public"]["Tables"]["meetings"]["Insert"];
 type MeetingUpdate = Database["public"]["Tables"]["meetings"]["Update"];
+
+const LINK_PAGE_SIZE = 1000;
+
+/**
+ * Fetches every row of `task_meetings` in pages of 1000 using keyset
+ * pagination on the primary key `(task_id, meeting_id)`, so a concurrent
+ * insert or delete on an earlier page cannot shift and skip rows.
+ */
+async function fetchAllTaskMeetings(): Promise<TaskMeeting[]> {
+  const supabase = createClient();
+  const seen = new Set<string>();
+  const all: TaskMeeting[] = [];
+  let cursor: { task_id: string; meeting_id: string } | null = null;
+
+  while (true) {
+    let q = supabase
+      .from("task_meetings")
+      .select("*")
+      .order("task_id", { ascending: true })
+      .order("meeting_id", { ascending: true })
+      .limit(LINK_PAGE_SIZE);
+
+    if (cursor) {
+      q = q.or(
+        `task_id.gt.${cursor.task_id},and(task_id.eq.${cursor.task_id},meeting_id.gt.${cursor.meeting_id})`,
+      );
+    }
+
+    const { data, error } = await q;
+    if (error) throw error;
+    const rows = data ?? [];
+    for (const row of rows) {
+      const key = `${row.task_id}:${row.meeting_id}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        all.push(row);
+      }
+    }
+    if (rows.length < LINK_PAGE_SIZE) break;
+    const last = rows[rows.length - 1];
+    cursor = { task_id: last.task_id, meeting_id: last.meeting_id };
+  }
+
+  return all;
+}
 
 export function useMeetings() {
   return useQuery({
@@ -47,30 +99,25 @@ export function useMeeting(id: string) {
   });
 }
 
-export type MeetingTaskCount = { total: number; done: number };
-
-/** Số công việc hoàn thành / tổng theo từng cuộc họp (client-side aggregate). */
-export function useMeetingTaskCounts() {
+/** All task-to-meeting links across the workspace (paginated). */
+export function useTaskMeetings() {
   return useQuery({
-    queryKey: ["meeting-task-counts"],
-    queryFn: async (): Promise<Record<string, MeetingTaskCount>> => {
-      const supabase = createClient();
-      const { data, error } = await supabase
-        .from("tasks")
-        .select("meeting_id, status")
-        .not("meeting_id", "is", null)
-        .is("deleted_at", null);
-      if (error) throw error;
-      const counts: Record<string, MeetingTaskCount> = {};
-      for (const row of data ?? []) {
-        if (!row.meeting_id) continue;
-        const c = (counts[row.meeting_id] ??= { total: 0, done: 0 });
-        c.total += 1;
-        if (row.status === "done") c.done += 1;
-      }
-      return counts;
-    },
+    queryKey: queryKeys.taskMeetings,
+    queryFn: fetchAllTaskMeetings,
   });
+}
+
+/** Completed / total active tasks per meeting, derived from task_meetings links. */
+export function useMeetingTaskCounts() {
+  const { data: tasks = [], isLoading: tasksLoading } = useTasks();
+  const { data: links = [], isLoading: linksLoading } = useTaskMeetings();
+
+  const data = useMemo(
+    () => countTasksByMeeting(tasks, links),
+    [tasks, links],
+  );
+
+  return { data, isLoading: tasksLoading || linksLoading };
 }
 
 export function useCreateMeeting() {
@@ -117,13 +164,18 @@ export function useUpdateMeeting() {
     onSuccess: (m) => {
       qc.invalidateQueries({ queryKey: queryKeys.meetings });
       qc.invalidateQueries({ queryKey: queryKeys.meeting(m.id) });
+      qc.invalidateQueries({ queryKey: queryKeys.taskMeetings });
+      qc.invalidateQueries({ queryKey: ["tasks"] });
       toast.success("Đã cập nhật cuộc họp");
     },
     onError: (e: Error) => toast.error(friendlyError(e)),
   });
 }
 
-/** Link existing tasks to a meeting (tasks already in another meeting move). */
+/**
+ * Link existing tasks to a meeting in one atomic request.
+ * Existing links are skipped so their recorded snapshots are untouched.
+ */
 export function useLinkTasksToMeeting() {
   const qc = useQueryClient();
   return useMutation({
@@ -134,27 +186,64 @@ export function useLinkTasksToMeeting() {
       meetingId: string;
       taskIds: string[];
     }) => {
-      if (!taskIds.length) return 0;
+      const uniqueIds = Array.from(new Set(taskIds));
+      if (!uniqueIds.length) return 0;
       const supabase = createClient();
+      const rows = uniqueIds.map((task_id) => ({
+        task_id,
+        meeting_id: meetingId,
+      }));
       const { error } = await supabase
-        .from("tasks")
-        .update({ meeting_id: meetingId })
-        .in("id", taskIds);
+        .from("task_meetings")
+        .upsert(rows, {
+          onConflict: "task_id,meeting_id",
+          ignoreDuplicates: true,
+        });
       if (error) throw error;
-      return taskIds.length;
+      return uniqueIds.length;
     },
     onSuccess: (n) => {
+      qc.invalidateQueries({ queryKey: queryKeys.taskMeetings });
       qc.invalidateQueries({ queryKey: ["tasks"] });
-      qc.invalidateQueries({ queryKey: ["meeting-task-counts"] });
+      qc.invalidateQueries({ queryKey: ["task-logs"] });
       if (n) toast.success(`Đã thêm ${n} công việc vào cuộc họp`);
     },
     onError: (e: Error) => toast.error(friendlyError(e)),
   });
 }
 
+/** Remove one task-to-meeting link (keeps the task in its other meetings). */
+export function useUnlinkTaskFromMeeting() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      taskId,
+      meetingId,
+    }: {
+      taskId: string;
+      meetingId: string;
+    }) => {
+      const supabase = createClient();
+      const { error } = await supabase
+        .from("task_meetings")
+        .delete()
+        .eq("task_id", taskId)
+        .eq("meeting_id", meetingId);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: queryKeys.taskMeetings });
+      qc.invalidateQueries({ queryKey: ["tasks"] });
+      qc.invalidateQueries({ queryKey: ["task-logs"] });
+      toast.success("Đã gỡ công việc khỏi cuộc họp");
+    },
+    onError: (e: Error) => toast.error(friendlyError(e)),
+  });
+}
+
 /**
- * Delete a meeting (admin only by RLS). Its tasks stay and lose the link
- * (tasks.meeting_id is set null); its archived items are deleted with it.
+ * Delete a meeting (admin only by RLS). Its links are deleted by cascade;
+ * tasks remain in their other meetings and archived items are deleted with it.
  */
 export function useDeleteMeeting() {
   const qc = useQueryClient();
@@ -175,8 +264,8 @@ export function useDeleteMeeting() {
       // page would otherwise briefly show "not found").
       qc.removeQueries({ queryKey: queryKeys.meeting(id) });
       qc.invalidateQueries({ queryKey: queryKeys.meetings, exact: true });
+      qc.invalidateQueries({ queryKey: queryKeys.taskMeetings });
       qc.invalidateQueries({ queryKey: ["tasks"] });
-      qc.invalidateQueries({ queryKey: ["meeting-task-counts"] });
       toast.success("Đã xoá cuộc họp");
     },
     onError: (e: Error) => toast.error(friendlyError(e)),

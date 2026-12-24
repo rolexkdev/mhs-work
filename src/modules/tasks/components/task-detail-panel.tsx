@@ -70,7 +70,7 @@ import {
 } from "@/modules/tasks/review-hooks";
 import { useCurrentUserId } from "@/modules/auth/use-current-user";
 import { useIsAdmin, useWatchAllTasks } from "@/modules/documents/hooks";
-import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { TaskMeetingsField } from "@/modules/meetings/task-meetings-field";
 import { DATE_RANGE_ERROR, isDateRangeValid } from "@/modules/tasks/dates";
 import {
   useAttachments,
@@ -93,8 +93,6 @@ import type {
   TaskStatus,
   TaskPriority,
 } from "@/types/database";
-
-const NO_MEETING = "__none__";
 
 function Row({
   icon: Icon,
@@ -140,11 +138,10 @@ export function TaskDetailPanel({
   const [title, setTitle] = useState("");
   const [reviewOpen, setReviewOpen] = useState(false);
   const [returnOpen, setReturnOpen] = useState(false);
-  // Target meeting waiting for confirmation when the task is already in another.
-  const [pendingMeetingId, setPendingMeetingId] = useState<string | null>(null);
   const loadedId = useRef<string | null>(null);
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const editingChecklistRef = useRef(false);
+  const meetingOverlayOpenRef = useRef(false);
 
   // Tiêu đề tự giãn chiều cao theo nội dung (không cuộn bên trong ô).
   useEffect(() => {
@@ -216,6 +213,7 @@ export function TaskDetailPanel({
         onEscapeKeyDown={(e) => {
           if (
             editingChecklistRef.current ||
+            meetingOverlayOpenRef.current ||
             isEditingDate(e.target) ||
             isEditingFormattedField(e.target)
           )
@@ -536,34 +534,16 @@ export function TaskDetailPanel({
                     </SelectContent>
                   </Select>
                 </Row>
-
-                <Row icon={CalendarDays} label="Cuộc họp">
-                  <Select
-                    value={task.meeting_id ?? NO_MEETING}
-                    onValueChange={(v) => {
-                      if (v === NO_MEETING) {
-                        patch({ meeting_id: null });
-                      } else if (task.meeting_id && task.meeting_id !== v) {
-                        setPendingMeetingId(v);
-                      } else {
-                        patch({ meeting_id: v });
-                      }
-                    }}
-                  >
-                    <SelectTrigger className="h-8">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={NO_MEETING}>Không gắn họp</SelectItem>
-                      {meetings.map((m) => (
-                        <SelectItem key={m.id} value={m.id}>
-                          {m.title}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </Row>
               </div>
+
+              <TaskMeetingsField
+                taskId={task.id}
+                taskTitle={task.title}
+                meetings={meetings}
+                onOverlayOpenChange={(isOpen) => {
+                  meetingOverlayOpenRef.current = isOpen;
+                }}
+              />
 
               <div className="grid gap-x-4 lg:grid-cols-2">
               {/* Báo cáo mới nhất */}
@@ -654,23 +634,6 @@ export function TaskDetailPanel({
           </div>
         )}
       </SheetContent>
-      <ConfirmDialog
-        open={pendingMeetingId !== null}
-        onOpenChange={(v) => {
-          if (!v) setPendingMeetingId(null);
-        }}
-        title="Chuyển công việc sang cuộc họp khác?"
-        description={`Công việc đang thuộc cuộc họp "${
-          meetings.find((m) => m.id === task?.meeting_id)?.title ?? "khác"
-        }" và sẽ được chuyển sang "${
-          meetings.find((m) => m.id === pendingMeetingId)?.title ?? "cuộc họp mới"
-        }".`}
-        confirmLabel="Chuyển"
-        onConfirm={() => {
-          if (pendingMeetingId) patch({ meeting_id: pendingMeetingId });
-          setPendingMeetingId(null);
-        }}
-      />
       <ReviewDialog
         taskId={task?.id ?? null}
         taskTitle={task?.title}
@@ -947,7 +910,7 @@ export function describeLog(
       if (to) {
         return (
           <>
-            gắn vào họp <B>{to}</B>
+            đưa vào họp <B>{to}</B>
           </>
         );
       }
