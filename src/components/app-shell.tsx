@@ -13,6 +13,7 @@ import {
   Search,
   ClipboardCheck,
   UserCog,
+  Wrench,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -33,12 +34,14 @@ import { ProfileDialog } from "@/modules/auth/profile-dialog";
 import { NotificationBell } from "@/modules/notifications/notification-bell";
 import { signOut } from "@/modules/auth/actions";
 import { unlinkThisDevice } from "@/modules/notifications/push-hooks";
+import { clearAllEmailDrafts } from "@/modules/tools/email/draft";
 import { FEATURES } from "@/lib/features";
 import type { UserRole } from "@/types/database";
 
-/** Signs out after forgetting this device, so it stops getting pushes. */
+/** Signs out after forgetting this device and clearing local email drafts. */
 async function signOutDevice() {
   await unlinkThisDevice();
+  clearAllEmailDrafts();
   await signOut();
 }
 
@@ -47,6 +50,7 @@ type NavItem = {
   label: string;
   icon: LucideIcon;
   exact?: boolean;
+  hideOnMobileBar?: boolean;
 };
 
 const NAV: NavItem[] = [
@@ -57,6 +61,7 @@ const NAV: NavItem[] = [
   { href: "/tasks", label: "Công việc", icon: ListChecks },
   { href: "/documents", label: "Hồ sơ", icon: Files },
   { href: "/updates", label: "Báo cáo công việc", icon: ClipboardCheck },
+  { href: "/tools", label: "Công cụ", icon: Wrench, hideOnMobileBar: true },
 ];
 
 /**
@@ -99,6 +104,7 @@ export function AppShell({
 }) {
   const pathname = usePathname();
   const navItems = role === "admin" ? [...NAV, ADMIN_NAV] : NAV;
+  const bottomNavItems = navItems.filter((item) => !item.hideOnMobileBar);
   const [profileOpen, setProfileOpen] = useState(false);
   // Highlight tab được bấm ngay lập tức, không chờ điều hướng xong.
   const [pendingHref, setPendingHref] = useState<string | null>(null);
@@ -248,6 +254,11 @@ export function AppShell({
               <DropdownMenuItem onClick={() => setProfileOpen(true)}>
                 <UserCog className="h-4 w-4" /> Hồ sơ cá nhân
               </DropdownMenuItem>
+              <DropdownMenuItem asChild>
+                <Link href="/tools" onClick={() => handleNavClick("/tools")}>
+                  <Wrench className="h-4 w-4" /> Công cụ
+                </Link>
+              </DropdownMenuItem>
               <DropdownMenuItem onClick={() => void signOutDevice()}>
                 <LogOut className="h-4 w-4" /> Đăng xuất
               </DropdownMenuItem>
@@ -266,10 +277,10 @@ export function AppShell({
         <div
           className="grid"
           style={{
-            gridTemplateColumns: `repeat(${navItems.length}, minmax(0, 1fr))`,
+            gridTemplateColumns: `repeat(${bottomNavItems.length}, minmax(0, 1fr))`,
           }}
         >
-          {navItems.map(({ href, label, icon: Icon, exact }) => {
+          {bottomNavItems.map(({ href, label, icon: Icon, exact }) => {
             const active = isActive(href, exact);
             const pending = pendingHref === href;
             return (
