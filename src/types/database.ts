@@ -51,6 +51,16 @@ export type Meeting = Timestamps & {
   created_by: string;
 };
 
+/** Link between a task and a meeting, with status/progress recorded when added (0040). */
+export type TaskMeeting = {
+  task_id: string;
+  meeting_id: string;
+  added_at: string;
+  added_by: string | null;
+  recorded_status: TaskStatus | null;
+  recorded_progress: number | null;
+};
+
 /** Đầu mục chỉ đạo trong 1 cuộc họp giao ban (0014). */
 export type MeetingItem = Timestamps & {
   id: string;
@@ -404,6 +414,16 @@ export interface Database {
           "id" | "created_at" | "description" | "status"
         >;
         Update: Update<Meeting>;
+        Relationships: Rel[];
+      };
+      task_meetings: {
+        Row: Row<TaskMeeting>;
+        // Snapshot columns, added_at and added_by are filled by the database trigger (0040).
+        Insert: Insert<
+          TaskMeeting,
+          "added_at" | "added_by" | "recorded_status" | "recorded_progress"
+        >;
+        Update: never;
         Relationships: Rel[];
       };
       meeting_items: {
