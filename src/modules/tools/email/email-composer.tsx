@@ -182,12 +182,13 @@ export function EmailComposer({ userId }: { userId: string }) {
     () =>
       emailHtml(
         templateId,
+        pairId,
         fields,
         items,
         indentAll,
         images ?? EMAIL_IMAGE_FILES,
       ),
-    [templateId, fields, items, indentAll, images],
+    [templateId, pairId, fields, items, indentAll, images],
   );
 
   const handleEditorChange = useCallback(() => {
@@ -241,7 +242,7 @@ export function EmailComposer({ userId }: { userId: string }) {
     }
     const htmlText = stripPreviewMarkers(
       whole
-        ? emailHtml(templateId, fields, items, indentAll, images)
+        ? emailHtml(templateId, pairId, fields, items, indentAll, images)
         : renderHtml(items, indentAll),
     );
     const plain = plainText(items, indentAll);
@@ -426,7 +427,8 @@ export function EmailComposer({ userId }: { userId: string }) {
             <ol className="list-decimal space-y-1 pl-5 text-xs leading-relaxed text-muted-foreground">
               <li>
                 Ô soạn chỉ chứa <strong className="text-foreground">nội dung chính</strong>;
-                liên hệ, lời kết và chữ ký đã có trong mẫu.
+                liên hệ, lời kết và chữ ký đã có trong mẫu, tự thành song ngữ
+                theo ngôn ngữ email.
               </li>
               <li>
                 Định dạng bằng thanh công cụ phía trên ô soạn, giống khi viết

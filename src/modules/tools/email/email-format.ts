@@ -2,8 +2,8 @@ import {
   EMAIL_LANGUAGES,
   EMAIL_LANGUAGE_PAIRS,
   EMAIL_STYLES,
-  EMAIL_TEMPLATES,
   getLanguagePair,
+  templateHtml,
   type EmailImageId,
   type EmailLanguageCode,
   type EmailLanguagePairId,
@@ -361,12 +361,13 @@ export function renderHtml(
 // The chosen template with images and fields filled in; unfilled fields keep their placeholder.
 export function emailHtml(
   templateId: EmailTemplateId,
+  pairId: EmailLanguagePairId,
   fields: EmailFields,
   items: EmailParagraph[],
   indentAll: boolean,
   images: Record<EmailImageId, string>,
 ): string {
-  let html = EMAIL_TEMPLATES[templateId].html.replace(
+  let html = templateHtml(templateId, pairId).replace(
     CID_RE,
     (match, id: string) =>
       id in images ? images[id as EmailImageId] : match,
