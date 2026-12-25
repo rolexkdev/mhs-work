@@ -36,7 +36,7 @@ async function fetchDataUri(url: string): Promise<string> {
 }
 
 /**
- * Loads the 5 template images once as data URIs for clipboard copy.
+ * Loads the template images once as data URIs for clipboard copy.
  * A failed load clears the cache so a retry fetches them again.
  */
 export function loadEmailImages(): Promise<EmailImageDataUris> {

@@ -2,8 +2,8 @@ import {
   EMAIL_LANGUAGES,
   EMAIL_LANGUAGE_PAIRS,
   EMAIL_STYLES,
-  EMAIL_TEMPLATES,
   getLanguagePair,
+  templateHtml,
   type EmailImageId,
   type EmailLanguageCode,
   type EmailLanguagePairId,
@@ -45,7 +45,20 @@ export interface EmailRun {
   s?: boolean;
 }
 
+// Display widths in the email; the content area is 804px wide (900px frame, 48px padding).
+export const EMAIL_IMAGE_WIDTHS = { s: 320, m: 560, l: 804 } as const;
+
+export type EmailImageSize = keyof typeof EMAIL_IMAGE_WIDTHS;
+
+export interface EmailContentImage {
+  src: string;
+  width: number;
+  height: number;
+  size: EmailImageSize;
+}
+
 export interface EmailBlock {
+  image?: EmailContentImage;
   list?: "ul" | "ol";
   indent?: boolean;
   dash?: boolean;
@@ -112,7 +125,45 @@ export function classify(
   return LETTER.test(text) ? "translation" : null;
 }
 
-// Reads the editor, or HTML pasted from Word, into blocks: one per visual line.
+export function isEmailImageSize(value: unknown): value is EmailImageSize {
+  return value === "s" || value === "m" || value === "l";
+}
+
+// Only images the composer embedded itself: anything else (web links, Word's local files, SVG) would be
+// broken or unsafe in the sent email. The source is written unescaped, so it must be pure base64.
+function readImage(el: Element): EmailContentImage | null {
+  const src = el.getAttribute("src") || "";
+  const head = src.match(/^data:image\/(?:png|jpeg);base64,/)?.[0];
+  if (!head || /[^A-Za-z0-9+/=]/.test(src.slice(head.length))) return null;
+  const width = Number(el.getAttribute("data-w"));
+  const height = Number(el.getAttribute("data-h"));
+  if (!Number.isInteger(width) || !Number.isInteger(height)) return null;
+  if (width < 1 || height < 1) return null;
+  const size = el.getAttribute("data-size");
+  return { src, width, height, size: isEmailImageSize(size) ? size : "m" };
+}
+
+export function imageBox(
+  image: Pick<EmailContentImage, "width" | "height" | "size">,
+): { width: number; height: number } {
+  const width = Math.min(image.width, EMAIL_IMAGE_WIDTHS[image.size]);
+  return {
+    width,
+    height: Math.max(1, Math.round((image.height * width) / image.width)),
+  };
+}
+
+export function editorImageHtml(image: EmailContentImage): string {
+  const { width } = imageBox(image);
+  return `<img src="${image.src}" data-w="${image.width}" data-h="${image.height}" data-size="${image.size}" width="${width}" alt="">`;
+}
+
+export function emailImageHtml(image: EmailContentImage): string {
+  const { width, height } = imageBox(image);
+  return `<img src="${image.src}" width="${width}" height="${height}" alt="" style="display:inline-block;width:${width}px;height:${height}px;border:0;">`;
+}
+
+// Reads the editor, or HTML pasted from Word, into blocks: one per visual line, one per image.
 export function readBlocks(root: Node): EmailBlock[] {
   const blocks: EmailBlock[] = [];
   let runs: EmailRun[] = [];
@@ -167,6 +218,21 @@ export function readBlocks(root: Node): EmailBlock[] {
     const tag = el.tagName;
     if (tag === "BR") {
       flush();
+      return;
+    }
+    if (tag === "IMG") {
+      const image = readImage(el);
+      if (!image) return;
+      flush();
+      const previous = blocks[blocks.length - 1];
+      blocks.push({
+        image,
+        // An image belongs to a list only when it follows an item, so it never gets a bullet of its own.
+        list: previous && previous.list === ctx.list ? ctx.list : undefined,
+        align: ctx.align,
+        runs: [],
+        text: "",
+      });
       return;
     }
     const css = el.getAttribute("style") || "";
@@ -234,6 +300,10 @@ export function editorHtml(blocks: EmailBlock[]): string {
   let html = "";
   let open: "ul" | "ol" | null = null;
   for (const b of blocks) {
+    if (b.image && open && b.list === open) {
+      html = html.slice(0, -"</li>".length) + `${editorImageHtml(b.image)}</li>`;
+      continue;
+    }
     if (open !== (b.list || null)) {
       if (open) html += `</${open}>`;
       open = b.list || null;
@@ -244,7 +314,8 @@ export function editorHtml(blocks: EmailBlock[]): string {
       (b.dash ? " data-dash" : "") +
       (b.align ? ` style="text-align:${b.align}"` : "");
     const tag = open ? "li" : "p";
-    html += `<${tag}${attrs}>${runsHtml(b.runs)}</${tag}>`;
+    const inner = b.image ? editorImageHtml(b.image) : runsHtml(b.runs);
+    html += `<${tag}${attrs}>${inner}</${tag}>`;
   }
   return html + (open ? `</${open}>` : "");
 }
@@ -266,6 +337,10 @@ export function buildParagraphs(
   let previous: EmailParagraphKind = "translation";
   let above: EmailParagraph | null = null;
   return blocks.map((block, i) => {
+    // An image has no language, and must not separate a paragraph from its translation.
+    if (block.image) {
+      return { ...block, kind: "primary", lang: pair.languages[0] };
+    }
     let kind: EmailParagraphKind =
       classify(block.text, target) ||
       (previous === "primary" ? "translation" : "primary");
@@ -314,6 +389,19 @@ export function renderHtml(
     }
   };
   items.forEach((p, i) => {
+    if (p.image) {
+      const img = emailImageHtml(p.image);
+      if (list && p.list === list) {
+        out.push(`<br>${img}`);
+        return;
+      }
+      close();
+      const side = p.align === "center" || p.align === "right" ? p.align : "left";
+      out.push(
+        `<p align="${side}" style="margin:0 0 14px 0;text-align:${side};line-height:0;">${img}</p>`,
+      );
+      return;
+    }
     const lang = EMAIL_LANGUAGES[p.lang];
     const style =
       EMAIL_STYLES[p.kind] +
@@ -361,12 +449,13 @@ export function renderHtml(
 // The chosen template with images and fields filled in; unfilled fields keep their placeholder.
 export function emailHtml(
   templateId: EmailTemplateId,
+  pairId: EmailLanguagePairId,
   fields: EmailFields,
   items: EmailParagraph[],
   indentAll: boolean,
   images: Record<EmailImageId, string>,
 ): string {
-  let html = EMAIL_TEMPLATES[templateId].html.replace(
+  let html = templateHtml(templateId, pairId).replace(
     CID_RE,
     (match, id: string) =>
       id in images ? images[id as EmailImageId] : match,
@@ -389,7 +478,11 @@ export function stripPreviewMarkers(html: string): string {
 
 export function plainText(items: EmailParagraph[], indentAll: boolean): string {
   return items
-    .map((p) => (p.list ? "• " : prefix(p, indentAll)) + p.text)
+    .map((p) =>
+      p.image
+        ? "[Hình ảnh]"
+        : (p.list ? "• " : prefix(p, indentAll)) + p.text,
+    )
     .join("\n");
 }
 

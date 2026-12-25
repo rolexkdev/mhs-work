@@ -100,6 +100,7 @@ export function EmailComposer({ userId }: { userId: string }) {
   const manualPickRef = useRef(false);
   const pairIdRef = useRef<EmailLanguagePairId>("vi");
   const skipNextSaveRef = useRef(false);
+  const draftWarnedRef = useRef(false);
 
   const [hydrated, setHydrated] = useState(false);
   const [templateId, setTemplateId] = useState<EmailTemplateId>("mau-1");
@@ -159,7 +160,7 @@ export function EmailComposer({ userId }: { userId: string }) {
       skipNextSaveRef.current = false;
       return;
     }
-    writeEmailDraft(userId, {
+    const saved = writeEmailDraft(userId, {
       templateId,
       pairId,
       manualPick: manualPickRef.current,
@@ -168,6 +169,12 @@ export function EmailComposer({ userId }: { userId: string }) {
       contentHtml: editorHtml(blocks),
       overrides,
     });
+    if (!saved && !draftWarnedRef.current) {
+      toast.warning(
+        "Trình duyệt không lưu được bản nháp này (có thể do nhiều ảnh). Hãy sao chép thư trước khi đóng trang.",
+      );
+    }
+    draftWarnedRef.current = !saved;
   }, [hydrated, userId, templateId, pairId, fields, indentAll, blocks, overrides]);
 
   const pair = getLanguagePair(pairId);
@@ -182,12 +189,13 @@ export function EmailComposer({ userId }: { userId: string }) {
     () =>
       emailHtml(
         templateId,
+        pairId,
         fields,
         items,
         indentAll,
         images ?? EMAIL_IMAGE_FILES,
       ),
-    [templateId, fields, items, indentAll, images],
+    [templateId, pairId, fields, items, indentAll, images],
   );
 
   const handleEditorChange = useCallback(() => {
@@ -241,7 +249,7 @@ export function EmailComposer({ userId }: { userId: string }) {
     }
     const htmlText = stripPreviewMarkers(
       whole
-        ? emailHtml(templateId, fields, items, indentAll, images)
+        ? emailHtml(templateId, pairId, fields, items, indentAll, images)
         : renderHtml(items, indentAll),
     );
     const plain = plainText(items, indentAll);
@@ -426,12 +434,17 @@ export function EmailComposer({ userId }: { userId: string }) {
             <ol className="list-decimal space-y-1 pl-5 text-xs leading-relaxed text-muted-foreground">
               <li>
                 Ô soạn chỉ chứa <strong className="text-foreground">nội dung chính</strong>;
-                liên hệ, lời kết và chữ ký đã có trong mẫu.
+                liên hệ, lời kết và chữ ký đã có trong mẫu, tự thành song ngữ
+                theo ngôn ngữ email.
               </li>
               <li>
                 Định dạng bằng thanh công cụ phía trên ô soạn, giống khi viết
                 mail trong Zimbra. Dán từ Word giữ được in đậm, nghiêng và danh
                 sách.
+              </li>
+              <li>
+                Chèn ảnh bằng nút Chèn ảnh, dán (Ctrl+V) hoặc kéo thả vào ô soạn.
+                Bấm vào ảnh để đổi cỡ hoặc xoá.
               </li>
               <li>
                 Kiểm tra bản xem trước bên phải: chữ{" "}

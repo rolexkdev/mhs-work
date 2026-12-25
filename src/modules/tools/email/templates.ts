@@ -4,6 +4,13 @@ export const EMAIL_IMAGE_FILES = {
   "footer-signature": "/email/footer-signature.jpg",
   "footer-signature-cot-co": "/email/footer-signature-cot-co.jpg",
   "footer-signature-plain": "/email/footer-signature-plain.jpg",
+  // Bilingual strips, drawn by scripts/make-bilingual-footers.py.
+  "footer-signature-en": "/email/footer-signature-en.jpg",
+  "footer-signature-cot-co-en": "/email/footer-signature-cot-co-en.jpg",
+  "footer-signature-plain-en": "/email/footer-signature-plain-en.jpg",
+  "footer-signature-zh": "/email/footer-signature-zh.jpg",
+  "footer-signature-cot-co-zh": "/email/footer-signature-cot-co-zh.jpg",
+  "footer-signature-plain-zh": "/email/footer-signature-plain-zh.jpg",
 } as const;
 
 export type EmailImageId = keyof typeof EMAIL_IMAGE_FILES;
@@ -73,7 +80,9 @@ export type EmailTemplateId = "mau-1" | "mau-2" | "mau-3";
 export interface EmailTemplate {
   id: EmailTemplateId;
   title: string;
-  html: string;
+  footer: "footer-signature" | "footer-signature-cot-co" | "footer-signature-plain";
+  footerHeight: number;
+  contentPadding: string;
 }
 
 // Tuned for Zimbra webmail: single-cell 900px table frame, inline styles, and baked footer images.
@@ -89,51 +98,115 @@ const HEADER_AND_SALUTATION = `<table width="900" cellpadding="0" cellspacing="0
 <p style="font-family:'Times New Roman',Times,serif;line-height:1.5;color:#37050E;font-weight:bold;font-size:18px;margin:0;">Kính gửi: [Người nhận]</p>
 </div>`;
 
-const FIXED_CLOSING = `<p style="margin:0 0 14px 0;">[Nội dung]</p>
-<div style="margin:36px 0 0 0;font-family:'Times New Roman',Times,serif;font-size:16px;line-height:1.6;color:#37050E;">
-Mọi thắc mắc và ý kiến đóng góp vui lòng liên hệ:<br>
-<strong>BAN QUẢN LÝ VÀ PHÁT TRIỂN KCN MINH HƯNG - SIKICO</strong><br>
-Hotline: <a href="tel:+84972702870" style="color:#004AAD;text-decoration:none;"><span style="color:#004AAD;">0972 702 870</span></a>&nbsp;&nbsp;|&nbsp;&nbsp;Email: <a href="mailto:banqlkcn@sikico.com" style="color:#004AAD;text-decoration:none;"><span style="color:#004AAD;">banqlkcn@sikico.com</span></a><br>
-Cảm ơn Quý Công ty đã luôn tin tưởng và đồng hành cùng Minh Hưng – Sikico.<br>
-Trân trọng.
-</div>
-</div>`;
+const HOTLINE_LINK = `<a href="tel:+84972702870" style="color:#004AAD;text-decoration:none;"><span style="color:#004AAD;">0972 702 870</span></a>`;
+const EMAIL_LINK = `<a href="mailto:banqlkcn@sikico.com" style="color:#004AAD;text-decoration:none;"><span style="color:#004AAD;">banqlkcn@sikico.com</span></a>`;
 
-const FOOTER_ALT =
+type TranslationCode = Exclude<EmailLanguageCode, "vi">;
+
+// The <font> tag keeps the translation blue where webmail strips style attributes.
+function translated(code: TranslationCode, text: string): string {
+  const { font, lang } = EMAIL_LANGUAGES[code];
+  return `<font face="${font.replace(/['"]/g, "")}" color="#004AAD"><span lang="${lang}" style="font-family:${font};color:#004AAD;">${text}</span></font>`;
+}
+
+const CLOSING_LINES: Record<EmailLanguageCode, readonly string[]> = {
+  vi: [
+    "Mọi thắc mắc và ý kiến đóng góp vui lòng liên hệ:",
+    "<strong>BAN QUẢN LÝ VÀ PHÁT TRIỂN KCN MINH HƯNG - SIKICO</strong>",
+    `Hotline: ${HOTLINE_LINK}&nbsp;&nbsp;|&nbsp;&nbsp;Email: ${EMAIL_LINK}`,
+    "Cảm ơn Quý Công ty đã luôn tin tưởng và đồng hành cùng Minh Hưng – Sikico.",
+    "Trân trọng.",
+  ],
+  en: [
+    "Mọi thắc mắc và ý kiến đóng góp vui lòng liên hệ:",
+    translated("en", "For any questions and opinions, please contact:"),
+    `- Hotline: ${HOTLINE_LINK}`,
+    `- Email: ${EMAIL_LINK}`,
+    "Cảm ơn Quý Công ty đã luôn tin tưởng và đồng hành cùng Minh Hưng – Sikico.",
+    translated("en", "Thank you for always trusting and accompanying Minh Hung – Sikico."),
+    "Trân trọng.",
+    translated("en", "Best regards"),
+  ],
+  zh: [
+    "Mọi thắc mắc và ý kiến đóng góp vui lòng liên hệ:",
+    translated("zh", "任何问题及建议请联系工业区管理部门："),
+    `- Hotline / ${translated("zh", "热线")}: ${HOTLINE_LINK}`,
+    `- Email / ${translated("zh", "邮件")}: ${EMAIL_LINK}`,
+    "Cảm ơn Quý Công ty đã luôn tin tưởng và đồng hành cùng Minh Hưng – Sikico.",
+    translated("zh", "非常感谢贵公司对明兴-Sikico一直以来的信任及陪伴！"),
+    "Trân trọng.",
+    translated("zh", "此致。"),
+  ],
+};
+
+const FOOTER_ALT_VI =
   "CÔNG TY CỔ PHẦN CÔNG NGHIỆP MINH HƯNG – SIKICO. Địa chỉ: Lô HT1, Đường N6, Khu phố Đồng Tâm, Khu Công nghiệp Minh Hưng - Sikico, Phường Tân Khai, thành phố Đồng Nai";
+
+const FOOTER_ALTS: Record<EmailLanguageCode, string> = {
+  vi: FOOTER_ALT_VI,
+  en: `${FOOTER_ALT_VI}. MINH HUNG – SIKICO INDUSTRIAL JOINT STOCK COMPANY. Address: Lot HT1, N6 Street, Dong Tam Quarter, Minh Hung - Sikico Industrial Park, Tan Khai Ward, Dong Nai City`,
+  zh: `${FOOTER_ALT_VI}. 明兴-Sikico工业股份公司。地址：同奈市新开坊同心街区明兴-Sikico工业园区N6路HT1地块`,
+};
+
+// The two translated lines make the bilingual strips taller.
+const BILINGUAL_FOOTER_EXTRA = 34;
 
 export const EMAIL_TEMPLATES: Record<EmailTemplateId, EmailTemplate> = {
   "mau-1": {
     id: "mau-1",
     title: "Mẫu 1",
-    html: `${HEADER_AND_SALUTATION}
-<div style="padding:22px 48px 2px 48px;font-family:'Times New Roman',SimSun,serif;font-size:16px;line-height:1.6;color:#37050E;">
-${FIXED_CLOSING}
-<div style="line-height:0;"><img src="cid:footer-signature@sikico" width="900" height="225" alt="${FOOTER_ALT}" style="display:block;width:900px;height:225px;border:0;"></div>
-</td></tr>
-</table>`,
+    footer: "footer-signature",
+    footerHeight: 225,
+    contentPadding: "22px 48px 2px 48px",
   },
   "mau-2": {
     id: "mau-2",
     title: "Mẫu 2",
-    html: `${HEADER_AND_SALUTATION}
-<div style="padding:22px 48px 2px 48px;font-family:'Times New Roman',SimSun,serif;font-size:16px;line-height:1.6;color:#37050E;">
-${FIXED_CLOSING}
-<div style="line-height:0;"><img src="cid:footer-signature-cot-co@sikico" width="900" height="300" alt="${FOOTER_ALT}" style="display:block;width:900px;height:300px;border:0;"></div>
-</td></tr>
-</table>`,
+    footer: "footer-signature-cot-co",
+    footerHeight: 300,
+    contentPadding: "22px 48px 2px 48px",
   },
   "mau-3": {
     id: "mau-3",
     title: "Mẫu 3",
-    html: `${HEADER_AND_SALUTATION}
-<div style="padding:22px 48px 18px 48px;font-family:'Times New Roman',SimSun,serif;font-size:16px;line-height:1.6;color:#37050E;">
-${FIXED_CLOSING}
-<div style="line-height:0;"><img src="cid:footer-signature-plain@sikico" width="900" height="50" alt="${FOOTER_ALT}" style="display:block;width:900px;height:50px;border:0;"></div>
-</td></tr>
-</table>`,
+    footer: "footer-signature-plain",
+    footerHeight: 50,
+    contentPadding: "22px 48px 18px 48px",
   },
 };
+
+// The fixed closing and the signature strip, in the language or languages of the email.
+export function closingHtml(pairId: EmailLanguagePairId): string {
+  const code = getLanguagePair(pairId).languages[1] ?? "vi";
+  return `<div style="margin:36px 0 0 0;font-family:'Times New Roman',Times,serif;font-size:16px;line-height:1.6;color:#37050E;">
+${CLOSING_LINES[code].join("<br>\n")}
+</div>`;
+}
+
+export function footerHtml(
+  templateId: EmailTemplateId,
+  pairId: EmailLanguagePairId,
+): string {
+  const { footer, footerHeight } = EMAIL_TEMPLATES[templateId];
+  const code = getLanguagePair(pairId).languages[1] ?? "vi";
+  const image: EmailImageId = code === "vi" ? footer : `${footer}-${code}`;
+  const height = footerHeight + (code === "vi" ? 0 : BILINGUAL_FOOTER_EXTRA);
+  return `<div style="line-height:0;"><img src="cid:${image}@sikico" width="900" height="${height}" alt="${FOOTER_ALTS[code]}" style="display:block;width:900px;height:${height}px;border:0;"></div>`;
+}
+
+export function templateHtml(
+  templateId: EmailTemplateId,
+  pairId: EmailLanguagePairId,
+): string {
+  return `${HEADER_AND_SALUTATION}
+<div style="padding:${EMAIL_TEMPLATES[templateId].contentPadding};font-family:'Times New Roman',SimSun,serif;font-size:16px;line-height:1.6;color:#37050E;">
+<p style="margin:0 0 14px 0;">[Nội dung]</p>
+${closingHtml(pairId)}
+</div>
+${footerHtml(templateId, pairId)}
+</td></tr>
+</table>`;
+}
 
 export const EMAIL_TEMPLATE_LIST: readonly EmailTemplate[] = [
   EMAIL_TEMPLATES["mau-1"],
