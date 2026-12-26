@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, CalendarDays, ChevronDown, Pencil, Trash2 } from "lucide-react";
+import { ArrowLeft, CalendarDays, ChevronDown, FileUp, Pencil, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatDateTime } from "@/lib/format";
 import { Button } from "@/components/ui/button";
@@ -98,6 +98,15 @@ export function MeetingDetail({ id }: { id: string }) {
                   {count.done}/{count.total} công việc hoàn thành
                 </span>
               </div>
+              {!meeting.description && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setEditOpen(true)}
+                >
+                  <FileUp className="h-4 w-4" /> Nhập nội dung họp
+                </Button>
+              )}
               {meeting.description && (
                 <div className="pt-1">
                   <div
