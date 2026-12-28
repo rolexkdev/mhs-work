@@ -33,10 +33,8 @@ import { ActivityTracker } from "@/components/activity-tracker";
 import { ProfileDialog } from "@/modules/auth/profile-dialog";
 import { NotificationBell } from "@/modules/notifications/notification-bell";
 import { signOut } from "@/modules/auth/actions";
-import {
-  unlinkThisDevice,
-  useKeepPushSubscribed,
-} from "@/modules/notifications/push-hooks";
+import { unlinkThisDevice } from "@/modules/notifications/push-hooks";
+import { PushReminder } from "@/modules/notifications/push-reminder";
 import { clearAllEmailDrafts } from "@/modules/tools/email/draft";
 import { FEATURES } from "@/lib/features";
 import type { UserRole } from "@/types/database";
@@ -106,7 +104,6 @@ export function AppShell({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
-  useKeepPushSubscribed();
   const navItems = role === "admin" ? [...NAV, ADMIN_NAV] : NAV;
   const bottomNavItems = navItems.filter((item) => !item.hideOnMobileBar);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -272,6 +269,7 @@ export function AppShell({
 
         {/* pb-24 chừa chỗ cho thanh tab dưới đáy, không che mất nội dung cuối trang */}
         <main className="flex-1 p-4 pb-24 sm:p-6 md:pb-6 lg:p-8">
+          <PushReminder />
           {children}
         </main>
       </div>

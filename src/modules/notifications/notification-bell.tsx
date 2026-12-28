@@ -8,7 +8,6 @@ import {
   AtSign,
   Bell,
   BellOff,
-  BellRing,
   CalendarClock,
   CheckCheck,
   CheckCircle2,
@@ -35,6 +34,7 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Switch } from "@/components/ui/switch";
 import { useProfiles } from "@/modules/auth/use-profiles";
 import { statusLabelPlain } from "@/modules/tasks/constants";
 import { stripFormatting } from "@/modules/tasks/comment-format";
@@ -297,35 +297,26 @@ function PushFooter({ onTurnOff }: { onTurnOff: () => void }) {
           {hint}
         </p>
       ) : (
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-xs text-muted-foreground">
+        <label className="flex cursor-pointer items-center justify-between gap-3">
+          <span className="text-xs text-muted-foreground">
+            <span className="block font-medium text-foreground">
+              Thông báo trên thiết bị này
+            </span>
             {state === "on"
-              ? "Thiết bị này đang nhận thông báo."
-              : "Nhận thông báo ngay cả khi đã đóng trang."}
-          </p>
-          <Button
-            variant={state === "on" ? "ghost" : "default"}
-            size="sm"
-            className="h-7 shrink-0 px-2 text-xs"
+              ? "Đang bật"
+              : "Đang tắt · bật để nhận cả khi đã đóng trang"}
+          </span>
+          <Switch
+            checked={state === "on"}
             disabled={busy}
-            // Keep the menu open: the permission prompt steals focus.
-            onClick={(e) => {
-              e.preventDefault();
-              if (state === "on") onTurnOff();
-              else void enable();
+            // Turning off is confirmed first, so the switch stays on until then.
+            onCheckedChange={(on) => {
+              if (on) void enable();
+              else onTurnOff();
             }}
-          >
-            {state === "on" ? (
-              <>
-                <BellOff className="h-3.5 w-3.5" /> Tắt
-              </>
-            ) : (
-              <>
-                <BellRing className="h-3.5 w-3.5" /> Bật thông báo
-              </>
-            )}
-          </Button>
-        </div>
+            className="data-[state=checked]:bg-emerald-600"
+          />
+        </label>
       )}
     </div>
   );
