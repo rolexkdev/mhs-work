@@ -14,6 +14,8 @@ const VAPID_PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? "";
 const WANTED_KEY = "push:wanted";
 /** Coming back to the app checks the subscription at most this often. */
 const RECHECK_MS = 60 * 60 * 1000;
+/** Fired on window when pushes are turned on or off on this device. */
+const CHANGED_EVENT = "push:changed";
 
 function isWanted(): boolean {
   try {
@@ -30,6 +32,7 @@ function setWanted(wanted: boolean) {
   } catch {
     // Storage unavailable: pushes still work, only the auto-restore is lost.
   }
+  window.dispatchEvent(new Event(CHANGED_EVENT));
 }
 
 export type PushState =
@@ -138,12 +141,21 @@ function syncSubscription(): Promise<boolean> {
   return syncing;
 }
 
+/** Pushes were turned on here but no longer arrive. */
+export type PushLoss =
+  /** Can be turned on again with a tap. */
+  | "off"
+  /** Permission was denied: only the phone or browser settings can fix it. */
+  | "blocked";
+
 /**
  * Restores a lost subscription when the app is opened or comes back to the
- * front: an installed app can stay open for days. Failures are ignored, the
- * next check tries again.
+ * front: an installed app can stay open for days. Returns what is wrong when
+ * it cannot be restored without the user, else null.
  */
-export function useKeepPushSubscribed() {
+export function useKeepPushSubscribed(): PushLoss | null {
+  const [loss, setLoss] = useState<PushLoss | null>(null);
+
   useEffect(() => {
     if (
       !VAPID_PUBLIC_KEY ||
@@ -154,18 +166,45 @@ export function useKeepPushSubscribed() {
       return;
     }
     let last = 0;
-    const check = () => {
+    const check = async () => {
       if (document.visibilityState !== "visible") return;
+      const permission = Notification.permission;
+      if (permission !== "granted") {
+        last = 0;
+        setLoss(
+          !isWanted() ? null : permission === "denied" ? "blocked" : "off",
+        );
+        return;
+      }
       if (Date.now() - last < RECHECK_MS) return;
       last = Date.now();
-      syncSubscription().catch(() => {
+      try {
+        await syncSubscription();
+        setLoss(null);
+      } catch {
         last = 0;
-      });
+        // Offline or a server error: the next check tries again. Only a
+        // missing subscription means that pushes no longer arrive.
+        const reg = await navigator.serviceWorker
+          .getRegistration("/")
+          .catch(() => undefined);
+        const sub = await reg?.pushManager.getSubscription().catch(() => null);
+        if (!sub && navigator.onLine && isWanted()) setLoss("off");
+      }
     };
-    check();
-    document.addEventListener("visibilitychange", check);
-    return () => document.removeEventListener("visibilitychange", check);
+    const onVisible = () => void check();
+    // Turned on again, turned off on purpose, or signing out.
+    const onChanged = () => setLoss(null);
+    onVisible();
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener(CHANGED_EVENT, onChanged);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener(CHANGED_EVENT, onChanged);
+    };
   }, []);
+
+  return loss;
 }
 
 /**
@@ -201,6 +240,29 @@ export async function turnOffPush(): Promise<void> {
   toast.success("Đã tắt thông báo trên thiết bị này");
 }
 
+/**
+ * Asks for permission and turns pushes on; call it from a tap. Resolves to the
+ * new state, or null when it failed (the error is shown).
+ */
+export async function turnOnPush(): Promise<"on" | "off" | "blocked" | null> {
+  try {
+    const permission = await Notification.requestPermission();
+    if (permission !== "granted") {
+      return permission === "denied" ? "blocked" : "off";
+    }
+    const reg = await registration();
+    const sub =
+      (await reg.pushManager.getSubscription()) ?? (await subscribe(reg));
+    await saveSubscription(sub);
+    setWanted(true);
+    toast.success("Đã bật thông báo trên thiết bị này");
+    return "on";
+  } catch (e) {
+    toast.error(friendlyError(e));
+    return null;
+  }
+}
+
 /** Push notifications on this device: current state and turning them on. */
 export function usePushNotifications() {
   const [state, setState] = useState<PushState>("loading");
@@ -232,24 +294,9 @@ export function usePushNotifications() {
 
   const enable = useCallback(async () => {
     setBusy(true);
-    try {
-      const permission = await Notification.requestPermission();
-      if (permission !== "granted") {
-        setState(permission === "denied" ? "blocked" : "off");
-        return;
-      }
-      const reg = await registration();
-      const sub =
-        (await reg.pushManager.getSubscription()) ?? (await subscribe(reg));
-      await saveSubscription(sub);
-      setWanted(true);
-      setState("on");
-      toast.success("Đã bật thông báo trên thiết bị này");
-    } catch (e) {
-      toast.error(friendlyError(e));
-    } finally {
-      setBusy(false);
-    }
+    const next = await turnOnPush();
+    if (next) setState(next);
+    setBusy(false);
   }, []);
 
   return { state, busy, enable };
