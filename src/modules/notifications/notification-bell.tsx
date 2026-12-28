@@ -276,6 +276,7 @@ function describe(n: AppNotification, nameOf: (id: string) => string) {
 /** Turns web pushes on or off for this device (0037). */
 function PushFooter() {
   const { state, busy, enable, disable } = usePushNotifications();
+  const [confirmingOff, setConfirmingOff] = useState(false);
   if (state === "loading" || state === "unsupported") return null;
 
   const hint =
@@ -292,6 +293,33 @@ function PushFooter() {
           <BellOff className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           {hint}
         </p>
+      ) : state === "on" && confirmingOff ? (
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-xs text-muted-foreground">
+            Tắt thông báo trên thiết bị này?
+          </p>
+          {/* "Giữ lại" takes the place of "Tắt", so a double tap is harmless. */}
+          <div className="flex shrink-0 gap-1">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 px-2 text-xs text-destructive hover:text-destructive"
+              disabled={busy}
+              onClick={() => void disable().then(() => setConfirmingOff(false))}
+            >
+              Tắt
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-7 px-2 text-xs"
+              disabled={busy}
+              onClick={() => setConfirmingOff(false)}
+            >
+              Giữ lại
+            </Button>
+          </div>
+        </div>
       ) : (
         <div className="flex items-center justify-between gap-2">
           <p className="text-xs text-muted-foreground">
@@ -307,7 +335,8 @@ function PushFooter() {
             // Keep the menu open: the permission prompt steals focus.
             onClick={(e) => {
               e.preventDefault();
-              void (state === "on" ? disable() : enable());
+              if (state === "on") setConfirmingOff(true);
+              else void enable();
             }}
           >
             {state === "on" ? (
