@@ -33,7 +33,10 @@ import { ActivityTracker } from "@/components/activity-tracker";
 import { ProfileDialog } from "@/modules/auth/profile-dialog";
 import { NotificationBell } from "@/modules/notifications/notification-bell";
 import { signOut } from "@/modules/auth/actions";
-import { unlinkThisDevice } from "@/modules/notifications/push-hooks";
+import {
+  unlinkThisDevice,
+  useKeepPushSubscribed,
+} from "@/modules/notifications/push-hooks";
 import { clearAllEmailDrafts } from "@/modules/tools/email/draft";
 import { FEATURES } from "@/lib/features";
 import type { UserRole } from "@/types/database";
@@ -103,6 +106,7 @@ export function AppShell({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  useKeepPushSubscribed();
   const navItems = role === "admin" ? [...NAV, ADMIN_NAV] : NAV;
   const bottomNavItems = navItems.filter((item) => !item.hideOnMobileBar);
   const [profileOpen, setProfileOpen] = useState(false);
