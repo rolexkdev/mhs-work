@@ -195,7 +195,13 @@ export async function unlinkThisDevice(): Promise<void> {
   }
 }
 
-/** Push notifications on this device: current state and on / off. */
+/** Turns pushes off on this device, asked for by the user. */
+export async function turnOffPush(): Promise<void> {
+  await unlinkThisDevice();
+  toast.success("Đã tắt thông báo trên thiết bị này");
+}
+
+/** Push notifications on this device: current state and turning them on. */
 export function usePushNotifications() {
   const [state, setState] = useState<PushState>("loading");
   const [busy, setBusy] = useState(false);
@@ -246,16 +252,5 @@ export function usePushNotifications() {
     }
   }, []);
 
-  const disable = useCallback(async () => {
-    setBusy(true);
-    try {
-      await unlinkThisDevice();
-      setState("off");
-      toast.success("Đã tắt thông báo trên thiết bị này");
-    } finally {
-      setBusy(false);
-    }
-  }, []);
-
-  return { state, busy, enable, disable };
+  return { state, busy, enable };
 }
