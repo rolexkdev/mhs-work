@@ -29,6 +29,7 @@ import { cn } from "@/lib/utils";
 import { formatDate, initials } from "@/lib/format";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -41,7 +42,10 @@ import {
   useMarkNotificationsRead,
   useNotifications,
 } from "@/modules/notifications/hooks";
-import { usePushNotifications } from "@/modules/notifications/push-hooks";
+import {
+  turnOffPush,
+  usePushNotifications,
+} from "@/modules/notifications/push-hooks";
 import type {
   AppNotification,
   NotificationField,
@@ -274,9 +278,8 @@ function describe(n: AppNotification, nameOf: (id: string) => string) {
 }
 
 /** Turns web pushes on or off for this device (0037). */
-function PushFooter() {
-  const { state, busy, enable, disable } = usePushNotifications();
-  const [confirmingOff, setConfirmingOff] = useState(false);
+function PushFooter({ onTurnOff }: { onTurnOff: () => void }) {
+  const { state, busy, enable } = usePushNotifications();
   if (state === "loading" || state === "unsupported") return null;
 
   const hint =
@@ -293,33 +296,6 @@ function PushFooter() {
           <BellOff className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           {hint}
         </p>
-      ) : state === "on" && confirmingOff ? (
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-xs text-muted-foreground">
-            Tắt thông báo trên thiết bị này?
-          </p>
-          {/* "Giữ lại" takes the place of "Tắt", so a double tap is harmless. */}
-          <div className="flex shrink-0 gap-1">
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-7 px-2 text-xs text-destructive hover:text-destructive"
-              disabled={busy}
-              onClick={() => void disable().then(() => setConfirmingOff(false))}
-            >
-              Tắt
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-7 px-2 text-xs"
-              disabled={busy}
-              onClick={() => setConfirmingOff(false)}
-            >
-              Giữ lại
-            </Button>
-          </div>
-        </div>
       ) : (
         <div className="flex items-center justify-between gap-2">
           <p className="text-xs text-muted-foreground">
@@ -335,7 +311,7 @@ function PushFooter() {
             // Keep the menu open: the permission prompt steals focus.
             onClick={(e) => {
               e.preventDefault();
-              if (state === "on") setConfirmingOff(true);
+              if (state === "on") onTurnOff();
               else void enable();
             }}
           >
@@ -392,6 +368,7 @@ export function NotificationBell({
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [confirmingOff, setConfirmingOff] = useState(false);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const { data: notifications = [] } = useNotifications();
   const { data: profiles = [] } = useProfiles();
@@ -444,156 +421,174 @@ export function NotificationBell({
     });
 
   return (
-    <DropdownMenu open={open} onOpenChange={setOpen}>
-      <DropdownMenuTrigger asChild>
-        <button
-          aria-label={
-            unread ? `Thông báo, ${unread} công việc có tin mới` : "Thông báo"
-          }
-          className={cn(
-            "relative flex h-10 w-10 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground",
-            className,
-          )}
+    <>
+      <DropdownMenu open={open} onOpenChange={setOpen}>
+        <DropdownMenuTrigger asChild>
+          <button
+            aria-label={
+              unread ? `Thông báo, ${unread} công việc có tin mới` : "Thông báo"
+            }
+            className={cn(
+              "relative flex h-10 w-10 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground",
+              className,
+            )}
+          >
+            <Bell className="h-5 w-5" />
+            {unread > 0 && (
+              <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-semibold leading-none text-white">
+                {unread > 9 ? "9+" : unread}
+              </span>
+            )}
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align={align}
+          className="w-[min(22rem,calc(100vw-2rem))] p-0"
         >
-          <Bell className="h-5 w-5" />
-          {unread > 0 && (
-            <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-semibold leading-none text-white">
-              {unread > 9 ? "9+" : unread}
-            </span>
-          )}
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align={align}
-        className="w-[min(22rem,calc(100vw-2rem))] p-0"
-      >
-        <div className="flex items-center justify-between border-b px-3 py-2">
-          <p className="text-sm font-semibold">Thông báo</p>
-          {unread > 0 && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-7 px-2 text-xs text-muted-foreground"
-              onClick={() => markRead.mutate(undefined)}
-            >
-              <CheckCheck className="h-3.5 w-3.5" /> Đánh dấu đã đọc
-            </Button>
-          )}
-        </div>
-        {groups.length === 0 ? (
-          <p className="px-3 py-8 text-center text-sm text-muted-foreground">
-            Chưa có thông báo nào.
-          </p>
-        ) : (
-          <ul className="max-h-[min(28rem,70vh)] overflow-y-auto">
-            {groups.map((g) => {
-              const [n, ...older] = g.items;
-              const name = nameOf(n.actor_id);
-              const actor = profileOf(n.actor_id);
-              const Icon = KIND_ICON[n.kind];
-              const isOpen = expanded.has(g.key);
-              const olderUnread = older.filter((o) => !o.read_at).length;
-              const others = [
-                ...new Set(
-                  older
-                    .map((o) => o.actor_id)
-                    .filter((id) => id && id !== n.actor_id),
-                ),
-              ].map(nameOf);
-              return (
-                <li
-                  key={g.key}
-                  className={cn(
-                    "border-b last:border-b-0",
-                    g.unread > 0 && "bg-primary/5",
-                  )}
-                >
-                  <button
-                    type="button"
-                    onClick={() => openNotification(n, g.items)}
-                    className="flex w-full gap-3 px-3 py-2.5 text-left transition-colors hover:bg-accent"
-                  >
-                    <span className="relative shrink-0">
-                      <Avatar className="h-8 w-8">
-                        {actor?.avatar_url && (
-                          <AvatarImage src={actor.avatar_url} alt={name} />
-                        )}
-                        <AvatarFallback className="text-[11px]">
-                          {initials(name)}
-                        </AvatarFallback>
-                      </Avatar>
-                      <span className="absolute -bottom-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-background ring-1 ring-border">
-                        <Icon className="h-2.5 w-2.5 text-muted-foreground" />
-                      </span>
-                    </span>
-                    <span className="min-w-0 flex-1 text-xs leading-relaxed text-muted-foreground">
-                      <span className="font-medium text-foreground">
-                        {name}
-                      </span>{" "}
-                      {describe(n, (id) => nameOf(id))}
-                      <span className="mt-0.5 block text-[11px]">
-                        {when(n)}
-                        {n.data.department && <> · {n.data.department}</>}
-                      </span>
-                    </span>
-                    {g.unread > 0 && (
-                      <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-primary" />
+          <div className="flex items-center justify-between border-b px-3 py-2">
+            <p className="text-sm font-semibold">Thông báo</p>
+            {unread > 0 && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7 px-2 text-xs text-muted-foreground"
+                onClick={() => markRead.mutate(undefined)}
+              >
+                <CheckCheck className="h-3.5 w-3.5" /> Đánh dấu đã đọc
+              </Button>
+            )}
+          </div>
+          {groups.length === 0 ? (
+            <p className="px-3 py-8 text-center text-sm text-muted-foreground">
+              Chưa có thông báo nào.
+            </p>
+          ) : (
+            <ul className="max-h-[min(28rem,70vh)] overflow-y-auto">
+              {groups.map((g) => {
+                const [n, ...older] = g.items;
+                const name = nameOf(n.actor_id);
+                const actor = profileOf(n.actor_id);
+                const Icon = KIND_ICON[n.kind];
+                const isOpen = expanded.has(g.key);
+                const olderUnread = older.filter((o) => !o.read_at).length;
+                const others = [
+                  ...new Set(
+                    older
+                      .map((o) => o.actor_id)
+                      .filter((id) => id && id !== n.actor_id),
+                  ),
+                ].map(nameOf);
+                return (
+                  <li
+                    key={g.key}
+                    className={cn(
+                      "border-b last:border-b-0",
+                      g.unread > 0 && "bg-primary/5",
                     )}
-                  </button>
-                  {older.length > 0 && (
+                  >
                     <button
                       type="button"
-                      onClick={() => toggle(g.key)}
-                      aria-expanded={isOpen}
-                      className="flex w-full items-center gap-1 py-1.5 pl-14 pr-3 text-left text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                      onClick={() => openNotification(n, g.items)}
+                      className="flex w-full gap-3 px-3 py-2.5 text-left transition-colors hover:bg-accent"
                     >
-                      <ChevronDown
-                        className={cn(
-                          "h-3.5 w-3.5 shrink-0 transition-transform",
-                          isOpen && "rotate-180",
-                        )}
-                      />
-                      <span className="truncate">
-                        {isOpen ? "Ẩn " : "+"}
-                        {older.length} thông báo khác
-                        {olderUnread > 0 && ` (${olderUnread} chưa đọc)`}
-                        {!isOpen &&
-                          others.length > 0 &&
-                          ` · từ ${others.join(", ")}`}
+                      <span className="relative shrink-0">
+                        <Avatar className="h-8 w-8">
+                          {actor?.avatar_url && (
+                            <AvatarImage src={actor.avatar_url} alt={name} />
+                          )}
+                          <AvatarFallback className="text-[11px]">
+                            {initials(name)}
+                          </AvatarFallback>
+                        </Avatar>
+                        <span className="absolute -bottom-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-background ring-1 ring-border">
+                          <Icon className="h-2.5 w-2.5 text-muted-foreground" />
+                        </span>
                       </span>
+                      <span className="min-w-0 flex-1 text-xs leading-relaxed text-muted-foreground">
+                        <span className="font-medium text-foreground">
+                          {name}
+                        </span>{" "}
+                        {describe(n, (id) => nameOf(id))}
+                        <span className="mt-0.5 block text-[11px]">
+                          {when(n)}
+                          {n.data.department && <> · {n.data.department}</>}
+                        </span>
+                      </span>
+                      {g.unread > 0 && (
+                        <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-primary" />
+                      )}
                     </button>
-                  )}
-                  {isOpen && (
-                    <ul className="pb-1">
-                      {older.map((o) => (
-                        <li key={o.id}>
-                          <button
-                            type="button"
-                            onClick={() => openNotification(o, g.items)}
-                            className="flex w-full gap-2 py-1.5 pl-14 pr-3 text-left text-[11px] leading-relaxed text-muted-foreground transition-colors hover:bg-accent"
-                          >
-                            <span className="min-w-0 flex-1">
-                              <span className="font-medium text-foreground">
-                                {nameOf(o.actor_id)}
-                              </span>{" "}
-                              {describe(o, (id) => nameOf(id))}
-                              <span className="block">{when(o)}</span>
-                            </span>
-                            {!o.read_at && (
-                              <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
-                            )}
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-        <PushFooter />
-      </DropdownMenuContent>
-    </DropdownMenu>
+                    {older.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => toggle(g.key)}
+                        aria-expanded={isOpen}
+                        className="flex w-full items-center gap-1 py-1.5 pl-14 pr-3 text-left text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                      >
+                        <ChevronDown
+                          className={cn(
+                            "h-3.5 w-3.5 shrink-0 transition-transform",
+                            isOpen && "rotate-180",
+                          )}
+                        />
+                        <span className="truncate">
+                          {isOpen ? "Ẩn " : "+"}
+                          {older.length} thông báo khác
+                          {olderUnread > 0 && ` (${olderUnread} chưa đọc)`}
+                          {!isOpen &&
+                            others.length > 0 &&
+                            ` · từ ${others.join(", ")}`}
+                        </span>
+                      </button>
+                    )}
+                    {isOpen && (
+                      <ul className="pb-1">
+                        {older.map((o) => (
+                          <li key={o.id}>
+                            <button
+                              type="button"
+                              onClick={() => openNotification(o, g.items)}
+                              className="flex w-full gap-2 py-1.5 pl-14 pr-3 text-left text-[11px] leading-relaxed text-muted-foreground transition-colors hover:bg-accent"
+                            >
+                              <span className="min-w-0 flex-1">
+                                <span className="font-medium text-foreground">
+                                  {nameOf(o.actor_id)}
+                                </span>{" "}
+                                {describe(o, (id) => nameOf(id))}
+                                <span className="block">{when(o)}</span>
+                              </span>
+                              {!o.read_at && (
+                                <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
+                              )}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <PushFooter
+            onTurnOff={() => {
+              setOpen(false);
+              setConfirmingOff(true);
+            }}
+          />
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {/* Outside the menu, which unmounts its content when it closes. */}
+      <ConfirmDialog
+        open={confirmingOff}
+        onOpenChange={setConfirmingOff}
+        title="Tắt thông báo?"
+        description="Thiết bị này sẽ không nhận thông báo khi bạn đóng trang. Bạn có thể bật lại trong chuông thông báo."
+        confirmLabel="Tắt thông báo"
+        cancelLabel="Giữ lại"
+        destructive
+        onConfirm={() => void turnOffPush()}
+      />
+    </>
   );
 }
