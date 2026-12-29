@@ -7,6 +7,7 @@ const MIME_BY_EXT: Record<string, string> = {
   ".jpg": "image/jpeg",
   ".jpeg": "image/jpeg",
   ".gif": "image/gif",
+  ".woff2": "font/woff2",
 };
 
 let cachedPromise: Promise<EmailImageDataUris> | null = null;
@@ -26,7 +27,7 @@ function bufferToBase64(buffer: ArrayBuffer): string {
   return btoa(chunks.join(""));
 }
 
-async function fetchDataUri(url: string): Promise<string> {
+export async function fetchDataUri(url: string): Promise<string> {
   const res = await fetch(url);
   if (!res.ok) {
     throw new Error(`Failed to load ${url} (${res.status})`);
