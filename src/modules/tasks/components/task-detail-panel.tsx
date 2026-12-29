@@ -926,6 +926,16 @@ export function describeLog(
       return <>chuyển công việc vào thùng rác</>;
     case "restored":
       return <>khôi phục công việc từ thùng rác</>;
+    case "review_approved":
+      return <>đã duyệt công việc</>;
+    case "review_returned":
+      return typeof newV === "string" && newV.trim() ? (
+        <>
+          đã trả lại công việc: <B>“{newV}”</B>
+        </>
+      ) : (
+        <>đã trả lại công việc</>
+      );
     default:
       return <>cập nhật công việc</>;
   }
