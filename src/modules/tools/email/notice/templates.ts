@@ -157,7 +157,7 @@ export const NOTICE_TEMPLATES: readonly NoticeTemplate[] = [
         p(
           "Rất mong Quý Khách hàng thông cảm và phối hợp. Trân trọng!",
           "Thank you for your understanding and cooperation. Best\u00a0regards,",
-          "感谢贵公司的理解与配合。此致！",
+          "感谢贵公司的理解与配合。此致敬礼！",
         ),
       ],
     },
@@ -208,7 +208,7 @@ export const NOTICE_TEMPLATES: readonly NoticeTemplate[] = [
         p(
           `Nếu cần hỗ trợ, vui lòng liên hệ hotline ${HOTLINE}. Rất mong Quý Khách hàng thông cảm. Trân trọng!`,
           `For support, please call our hotline ${HOTLINE}. Thank you for your understanding. Best\u00a0regards,`,
-          `如需协助，请致电热线 ${HOTLINE}。感谢贵公司的理解。此致！`,
+          `如需协助，请致电热线 ${HOTLINE}。感谢贵公司的理解。此致敬礼！`,
         ),
       ],
     },
@@ -256,7 +256,7 @@ export const NOTICE_TEMPLATES: readonly NoticeTemplate[] = [
         p(
           `Nếu cần hỗ trợ, vui lòng liên hệ hotline ${HOTLINE}. Rất mong Quý Khách hàng thông cảm. Trân trọng!`,
           `For support, please call our hotline ${HOTLINE}. Thank you for your understanding. Best\u00a0regards,`,
-          `如需协助，请致电热线 ${HOTLINE}。感谢贵公司的理解。此致！`,
+          `如需协助，请致电热线 ${HOTLINE}。感谢贵公司的理解。此致敬礼！`,
         ),
       ],
     },
@@ -322,7 +322,7 @@ export const NOTICE_TEMPLATES: readonly NoticeTemplate[] = [
         p(
           "Rất mong Quý Khách hàng sắp xếp thời gian tham dự để cuộc họp đạt kết quả tốt. Trân trọng kính mời!",
           "We look forward to your participation. Best\u00a0regards,",
-          "期待贵公司的参与。此致！",
+          "期待贵公司的参与。此致敬礼！",
         ),
       ],
     },
@@ -372,7 +372,7 @@ export const NOTICE_TEMPLATES: readonly NoticeTemplate[] = [
         p(
           `Nếu cần hỗ trợ, vui lòng liên hệ hotline ${HOTLINE}. Rất mong Quý Khách hàng thông cảm và phối hợp. Trân trọng!`,
           `For support, please call our hotline ${HOTLINE}. Thank you for your understanding and cooperation. Best\u00a0regards,`,
-          `如需协助，请致电热线 ${HOTLINE}。感谢贵公司的理解与配合。此致！`,
+          `如需协助，请致电热线 ${HOTLINE}。感谢贵公司的理解与配合。此致敬礼！`,
         ),
       ],
     },
@@ -453,7 +453,7 @@ export const NOTICE_TEMPLATES: readonly NoticeTemplate[] = [
         p(
           `Nếu cần trao đổi thêm, Quý Khách hàng vui lòng liên hệ hotline ${HOTLINE} hoặc email ${EMAIL}. Rất mong Quý Khách hàng tiếp tục hợp tác. Trân trọng!`,
           `For further discussion, please contact our hotline ${HOTLINE} or email ${EMAIL}. We look forward to our continued cooperation. Best\u00a0regards,`,
-          `如需进一步沟通，请联系热线 ${HOTLINE} 或邮箱 ${EMAIL}。期待继续与贵公司合作。此致！`,
+          `如需进一步沟通，请联系热线 ${HOTLINE} 或邮箱 ${EMAIL}。期待继续与贵公司合作。此致敬礼！`,
         ),
       ],
     },
@@ -499,7 +499,7 @@ export const NOTICE_TEMPLATES: readonly NoticeTemplate[] = [
         p(
           `Nếu cần hướng dẫn, vui lòng liên hệ hotline ${HOTLINE}. Rất mong Quý Khách hàng phối hợp cung cấp đúng hạn. Trân trọng!`,
           `For guidance, please call our hotline ${HOTLINE}. Thank you for submitting the documents on time. Best\u00a0regards,`,
-          `如需指导，请致电热线 ${HOTLINE}。感谢贵公司配合按时提供。此致！`,
+          `如需指导，请致电热线 ${HOTLINE}。感谢贵公司配合按时提供。此致敬礼！`,
         ),
       ],
     },
@@ -541,7 +541,7 @@ export const NOTICE_TEMPLATES: readonly NoticeTemplate[] = [
         p(
           "Kính chúc Quý Khách hàng năm mới an khang, thịnh vượng. Trân trọng!",
           "We wish you a happy and prosperous New Year. Best\u00a0regards,",
-          "恭祝贵公司新年安康、兴旺发达。此致！",
+          "恭祝贵公司新年安康、兴旺发达。此致敬礼！",
         ),
       ],
     },

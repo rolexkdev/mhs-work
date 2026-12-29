@@ -28,11 +28,16 @@ const LANG_ATTRIBUTES = { vi: "vi", en: "en", zh: "zh-CN" } as const;
 
 const PHONE = /(^|[^\d])(0\d{3}) (\d{3}) (\d{3})(?!\d)/g;
 
+// Text copied from a PDF can carry invisible characters that XML forbids, which would break the image.
+const HIDDEN = /(?!\s)[\p{Cc}\p{Cs}\ufffe\uffff]/gu;
+
 function tidyText(text: string): string {
-  // Browsers type non-breaking spaces and break phone numbers across lines: keep only the useful ones.
+  // Browsers type non-breaking spaces: keep only those that hold a phone number or the closing together.
   return text
+    .replace(HIDDEN, "")
     .replace(/[\u00a0\s]+/g, " ")
-    .replace(PHONE, "$1$2\u00a0$3\u00a0$4");
+    .replace(PHONE, "$1$2\u00a0$3\u00a0$4")
+    .replace(/\bBest regards\b/g, "Best\u00a0regards");
 }
 
 const SKIPPED_TAGS = new Set(["SCRIPT", "STYLE", "TEMPLATE", "TITLE", "IFRAME", "OBJECT", "SVG"]);
