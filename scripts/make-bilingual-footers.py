@@ -1,7 +1,9 @@
-"""Draw the bilingual signature strips -> public/email/footer-signature*-{en,zh}.jpg.
+"""Draw the signature strips -> public/email/footer-signature*.jpg.
 
-Companion of make_footer.py in the archived template folder, which draws the Vietnamese ones.
+Draws the park strip in every language and the bilingual flag and plain strips. The Vietnamese
+flag and plain strips come from make_footer.py in the archived template folder.
 Run with: uv run --no-project --with pillow python scripts/make-bilingual-footers.py "D:/Company/Templates email"
+Add "park" at the end to draw only the park strips and the header photo of the image notices.
 """
 
 import sys
@@ -10,7 +12,9 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 ARCHIVE = Path(sys.argv[1])
+PARK_ONLY = sys.argv[2:] == ["park"]
 ASSETS = ARCHIVE / "assets"
+PARK_PHOTO = ARCHIVE / "Minh Hung–Sikico Industrial Park Entrance.png"
 OUTPUT = Path(__file__).resolve().parents[1] / "public" / "email"
 FONTS = Path(r"C:\Windows\Fonts")
 SCALE = 2  # drawn at twice the displayed size so the text stays sharp
@@ -63,13 +67,36 @@ TRANSLATIONS = {
 }
 
 
-def park_background() -> Image.Image:
-    """The park photo already fades to white at the top, so the extra room is added above it."""
-    photo = Image.open(ASSETS / "footer-photo-bg.jpg").convert("RGB")
-    photo = photo.resize((WIDTH * SCALE, 225 * SCALE), Image.LANCZOS)
-    im = Image.new("RGB", (WIDTH * SCALE, (225 + EXTRA) * SCALE), "white")
-    im.paste(photo, (0, EXTRA * SCALE))
-    return im
+def fade_top(photo: Image.Image, solid: int, clear: int) -> Image.Image:
+    """Lighten the photo behind the text down to `solid`, then clear it by `clear` (displayed pixels)."""
+    solid, clear = solid * SCALE, clear * SCALE
+    mask = Image.new("L", photo.size, 0)
+    draw = ImageDraw.Draw(mask)
+    for y in range(clear):
+        fade = 1 if y <= solid else (clear - y) / (clear - solid)
+        draw.line([(0, y), (photo.width, y)], fill=round(205 * fade))
+    soft = photo.filter(ImageFilter.GaussianBlur(3 * SCALE))
+    photo = Image.composite(soft, photo, mask)
+    return Image.composite(Image.new("RGB", photo.size, "white"), photo, mask)
+
+
+def park_background(extra: int) -> Image.Image:
+    """Crop the entrance photo to the sign, with `extra` displayed pixels more sky for the translation."""
+    # Sign, palms and clock span x 450..1300, y 470..685; the power poles end at x 242.
+    left, right, bottom = 246, 1530, 697
+    height = 225 + extra
+    top = bottom - (right - left) * height / WIDTH
+    photo = Image.open(PARK_PHOTO).convert("RGB")
+    photo = photo.resize((WIDTH * SCALE, height * SCALE), Image.LANCZOS, box=(left, top, right, bottom))
+    return fade_top(photo, 46 + extra, 66 + extra)
+
+
+def notice_header() -> None:
+    """Crop the entrance photo for the 900x340 header of the image notices."""
+    # The clock ends just above the round icon; the lamp posts on both sides stay out.
+    photo = Image.open(PARK_PHOTO).convert("RGB")
+    photo = photo.resize((WIDTH * SCALE, 340 * SCALE), Image.LANCZOS, box=(318, 373, 1443, 798))
+    photo.save(OUTPUT / "notice" / "header.jpg", quality=85, optimize=True)
 
 
 def flags_background() -> Image.Image:
@@ -77,15 +104,7 @@ def flags_background() -> Image.Image:
     size = (WIDTH * SCALE, (300 + EXTRA) * SCALE)
     photo = Image.open(ARCHIVE / "9_cot_co.jpg").convert("RGB")
     photo = photo.crop((280, 361 - EXTRA * 2, 2080, 961)).resize(size, Image.LANCZOS)
-    solid, clear = (46 + EXTRA) * SCALE, (66 + EXTRA) * SCALE
-    mask = Image.new("L", size, 0)
-    draw = ImageDraw.Draw(mask)
-    for y in range(clear):
-        fade = 1 if y <= solid else (clear - y) / (clear - solid)
-        draw.line([(0, y), (size[0], y)], fill=round(205 * fade))
-    soft = photo.filter(ImageFilter.GaussianBlur(3 * SCALE))
-    photo = Image.composite(soft, photo, mask)
-    return Image.composite(Image.new("RGB", size, "white"), photo, mask)
+    return fade_top(photo, 46 + EXTRA, 66 + EXTRA)
 
 
 def plain_background() -> Image.Image:
@@ -114,7 +133,11 @@ def bake(im: Image.Image, output: str, translation: list, top: int) -> None:
     print(output, im.width // SCALE, im.height // SCALE)
 
 
+notice_header()
+bake(park_background(0), "footer-signature.jpg", [], top=16)
 for code, lines in TRANSLATIONS.items():
-    bake(park_background(), f"footer-signature-{code}.jpg", lines, top=16)
+    bake(park_background(EXTRA), f"footer-signature-{code}.jpg", lines, top=16)
+    if PARK_ONLY:
+        continue
     bake(flags_background(), f"footer-signature-cot-co-{code}.jpg", lines, top=16)
     bake(plain_background(), f"footer-signature-plain-{code}.jpg", lines, top=8)

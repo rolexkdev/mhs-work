@@ -14,7 +14,7 @@ export const STAFF_TOOLS: readonly StaffTool[] = [
     href: "/tools/email",
     name: "Soạn email theo mẫu",
     description:
-      "Định dạng nội dung tiếng Việt hoặc song ngữ theo mẫu Minh Hưng – Sikico để dán vào Zimbra.",
+      "Soạn thư hoặc thông báo dạng ảnh theo mẫu Minh Hưng – Sikico, có tiếng Anh và tiếng Trung, để dán vào Zimbra.",
     icon: Mail,
   },
 ];
