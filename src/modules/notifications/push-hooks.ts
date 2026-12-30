@@ -110,6 +110,10 @@ async function isMissingOnServer(sub: PushSubscription): Promise<boolean> {
 
 async function doSync(): Promise<boolean> {
   if (Notification.permission !== "granted") return false;
+  // Without a session RLS hides every row instead of failing, so a healthy
+  // device would look deleted and be unsubscribed below.
+  const { data: auth } = await createClient().auth.getSession();
+  if (!auth.session) throw new Error("No session");
   const reg = await registration();
   let sub = await reg.pushManager.getSubscription();
   if (isWanted()) {
