@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
 import { friendlyError } from "@/lib/errors";
+import { logPushEvent, logPushState } from "@/modules/notifications/push-log";
 
 const VAPID_PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? "";
 
@@ -116,12 +117,15 @@ async function doSync(): Promise<boolean> {
   if (!auth.session) throw new Error("No session");
   const reg = await registration();
   let sub = await reg.pushManager.getSubscription();
+  let restored: "missing" | "gone" | null = null;
   if (isWanted()) {
+    if (!sub) restored = "missing";
     // /api/push deletes devices the push service reports as gone (404 / 410);
     // their endpoint is dead, so saving it again would not help.
     if (sub && (await isMissingOnServer(sub))) {
       await sub.unsubscribe();
       sub = null;
+      restored = "gone";
     }
     sub ??= await subscribe(reg);
   }
@@ -129,6 +133,7 @@ async function doSync(): Promise<boolean> {
   // Keeps the server copy current (keys rotate, account switched).
   await saveSubscription(sub);
   setWanted(true);
+  if (restored) void logPushEvent("restored", { reason: restored });
   return true;
 }
 
@@ -143,6 +148,23 @@ function syncSubscription(): Promise<boolean> {
     syncing = null;
   });
   return syncing;
+}
+
+/** Records what this device looks like, to find out why pushes stopped. */
+async function reportState(error?: unknown): Promise<void> {
+  try {
+    const reg = await navigator.serviceWorker.getRegistration("/");
+    const sub = await reg?.pushManager.getSubscription();
+    await logPushState({
+      permission: Notification.permission,
+      wanted: isWanted(),
+      subscribed: !!sub,
+      standalone: isStandalone(),
+      ...(error ? { error: String(error).slice(0, 200) } : {}),
+    });
+  } catch {
+    // Diagnostics only.
+  }
 }
 
 /** Pushes were turned on here but no longer arrive. */
@@ -178,6 +200,7 @@ export function useKeepPushSubscribed(): PushLoss | null {
         setLoss(
           !isWanted() ? null : permission === "denied" ? "blocked" : "off",
         );
+        void reportState();
         return;
       }
       if (Date.now() - last < RECHECK_MS) return;
@@ -185,8 +208,10 @@ export function useKeepPushSubscribed(): PushLoss | null {
       try {
         await syncSubscription();
         setLoss(null);
-      } catch {
+        void reportState();
+      } catch (e) {
         last = 0;
+        void reportState(e);
         // Offline or a server error: the next check tries again. Only a
         // missing subscription means that pushes no longer arrive.
         const reg = await navigator.serviceWorker
@@ -216,7 +241,9 @@ export function useKeepPushSubscribed(): PushLoss | null {
  * Called before signing out, so a shared computer stops getting the previous
  * user's pushes. Never throws.
  */
-export async function unlinkThisDevice(): Promise<void> {
+export async function unlinkThisDevice(
+  reason: "off" | "sign_out",
+): Promise<void> {
   setWanted(false);
   try {
     if (!("serviceWorker" in navigator)) return;
@@ -231,6 +258,7 @@ export async function unlinkThisDevice(): Promise<void> {
     const reg = await navigator.serviceWorker.getRegistration("/");
     const sub = await reg?.pushManager.getSubscription();
     if (!sub) return;
+    await logPushEvent(reason);
     await createClient().rpc("push_unsubscribe", { p_endpoint: sub.endpoint });
     await sub.unsubscribe();
   } catch {
@@ -240,7 +268,7 @@ export async function unlinkThisDevice(): Promise<void> {
 
 /** Turns pushes off on this device, asked for by the user. */
 export async function turnOffPush(): Promise<void> {
-  await unlinkThisDevice();
+  await unlinkThisDevice("off");
   toast.success("Đã tắt thông báo trên thiết bị này");
 }
 
@@ -259,6 +287,7 @@ export async function turnOnPush(): Promise<"on" | "off" | "blocked" | null> {
       (await reg.pushManager.getSubscription()) ?? (await subscribe(reg));
     await saveSubscription(sub);
     setWanted(true);
+    void logPushEvent("on");
     toast.success("Đã bật thông báo trên thiết bị này");
     return "on";
   } catch (e) {

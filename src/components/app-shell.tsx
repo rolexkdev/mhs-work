@@ -41,7 +41,7 @@ import type { UserRole } from "@/types/database";
 
 /** Signs out after forgetting this device and clearing local email drafts. */
 async function signOutDevice() {
-  await unlinkThisDevice();
+  await unlinkThisDevice("sign_out");
   clearAllEmailDrafts();
   await signOut();
 }
