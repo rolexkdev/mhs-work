@@ -298,6 +298,28 @@ export type PushSubscriptionRow = {
   updated_at: string;
 };
 
+export type PushEventKind =
+  | "on"
+  | "off"
+  | "sign_out"
+  | "restored"
+  | "state"
+  | "gone"
+  | "failed";
+
+export type PushEventDetail = Record<string, string | number | boolean | null>;
+
+/** What happened to someone's push devices (0042). */
+export type PushEvent = {
+  id: number;
+  user_id: string;
+  kind: PushEventKind;
+  device: string | null;
+  detail: PushEventDetail;
+  user_agent: string | null;
+  created_at: string;
+};
+
 export type DocumentEventAction =
   | "created"
   | "edit"
@@ -569,6 +591,13 @@ export interface Database {
         // Written through push_subscribe / push_unsubscribe only (0037).
         Insert: Insert<PushSubscriptionRow, "id" | "created_at" | "updated_at" | "user_agent">;
         Update: Update<PushSubscriptionRow>;
+        Relationships: Rel[];
+      };
+      push_events: {
+        Row: Row<PushEvent>;
+        // user_id defaults to auth.uid() in the database.
+        Insert: Insert<PushEvent, "id" | "created_at" | "user_id" | "device" | "detail" | "user_agent">;
+        Update: Update<PushEvent>;
         Relationships: Rel[];
       };
       documents: {

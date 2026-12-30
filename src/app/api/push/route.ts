@@ -6,7 +6,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import webpush, { WebPushError } from "web-push";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { pushText } from "@/modules/notifications/push-text";
-import type { AppNotification } from "@/types/database";
+import type { AppNotification, PushEventKind } from "@/types/database";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -47,7 +47,7 @@ export async function POST(req: NextRequest) {
   const [devicesRes, { data: actor }, { data: account }] = await Promise.all([
     db
       .from("push_subscriptions")
-      .select("id, endpoint, p256dh, auth")
+      .select("id, endpoint, p256dh, auth, user_agent")
       .eq("user_id", notification.user_id),
     notification.actor_id
       ? db
@@ -78,6 +78,12 @@ export async function POST(req: NextRequest) {
   const subject = process.env.VAPID_SUBJECT || "https://mhs-work.vercel.app";
   let sent = 0;
   const gone: string[] = [];
+  const events: {
+    user_id: string;
+    kind: PushEventKind;
+    detail: { status: number | null; service: string };
+    user_agent: string | null;
+  }[] = [];
   await Promise.all(
     devices.map(async (d) => {
       try {
@@ -92,8 +98,16 @@ export async function POST(req: NextRequest) {
         );
         sent++;
       } catch (e) {
+        const status = e instanceof WebPushError ? e.statusCode : null;
+        const isGone = status === 404 || status === 410;
+        events.push({
+          user_id: notification.user_id,
+          kind: isGone ? "gone" : "failed",
+          detail: { status, service: new URL(d.endpoint).host },
+          user_agent: d.user_agent,
+        });
         // 404 / 410: the device was unsubscribed or the app removed.
-        if (e instanceof WebPushError && (e.statusCode === 404 || e.statusCode === 410)) {
+        if (isGone) {
           gone.push(d.id);
         } else {
           console.error("web push", d.endpoint.slice(0, 60), e);
@@ -101,6 +115,8 @@ export async function POST(req: NextRequest) {
       }
     }),
   );
+  // History for finding out why pushes stopped (0042); an error is ignored.
+  if (events.length) await db.from("push_events").insert(events);
   if (gone.length) await db.from("push_subscriptions").delete().in("id", gone);
 
   return NextResponse.json({ sent, removed: gone.length });
