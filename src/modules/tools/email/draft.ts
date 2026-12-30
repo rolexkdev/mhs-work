@@ -97,11 +97,13 @@ export function readEmailDraft(userId: string): RestoredEmailDraft | null {
 export function writeEmailDraft(
   userId: string,
   draft: EmailDraftPayload,
-): void {
+): boolean {
   try {
     window.localStorage.setItem(emailDraftKey(userId), JSON.stringify(draft));
+    return true;
   } catch {
     // Storage may be unavailable or full; keep the composer working without a draft.
+    return false;
   }
 }
 

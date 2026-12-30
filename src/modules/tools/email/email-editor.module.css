@@ -40,6 +40,22 @@
   content: "–\00a0\00a0";
 }
 
+.editor img {
+  display: inline-block;
+  max-width: 100%;
+  height: auto;
+  cursor: pointer;
+}
+
+.editor li img {
+  display: block;
+}
+
+.editor img[data-selected] {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+}
+
 .editor[data-blank="true"]::before {
   content: attr(data-placeholder);
   color: #9aa0a6;

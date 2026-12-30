@@ -14,6 +14,7 @@ import {
   AlignLeft,
   AlignRight,
   Bold,
+  ImagePlus,
   IndentIncrease,
   Italic,
   List,
@@ -22,16 +23,24 @@ import {
   Redo2,
   RemoveFormatting,
   Strikethrough,
+  Trash2,
   Underline,
   Undo2,
   type LucideIcon,
 } from "lucide-react";
+import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { prepareContentImage } from "./content-image";
 import {
   editorHtml,
+  editorImageHtml,
+  imageBox,
+  isEmailImageSize,
   readBlocks,
   runsHtml,
   type EmailBlock,
+  type EmailContentImage,
+  type EmailImageSize,
 } from "./email-format";
 import styles from "./email-editor.module.css";
 
@@ -81,6 +90,24 @@ const TOOLBAR_ITEMS: readonly ToolbarItem[] = [
   { kind: "cmd", cmd: "removeFormat", label: "Xoá định dạng", icon: RemoveFormatting, stateless: true },
 ];
 
+const IMAGE_SIZES: readonly { size: EmailImageSize; label: string }[] = [
+  { size: "s", label: "Nhỏ" },
+  { size: "m", label: "Vừa" },
+  { size: "l", label: "Lớn" },
+];
+
+function imageFiles(data: DataTransfer): File[] {
+  return Array.from(data.files).filter((f) => f.type.startsWith("image/"));
+}
+
+function selectNode(node: Node) {
+  const range = document.createRange();
+  range.selectNode(node);
+  const selection = window.getSelection();
+  selection?.removeAllRanges();
+  selection?.addRange(range);
+}
+
 export const EmailEditor = forwardRef<
   EmailEditorHandle,
   {
@@ -94,13 +121,20 @@ export const EmailEditor = forwardRef<
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
 
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  // Where the next image goes: the last cursor position in the editor, kept while a file is picked.
+  const caretRef = useRef<Range | null>(null);
+  const draggingInsideRef = useRef(false);
+  const imageRef = useRef<HTMLImageElement | null>(null);
+  const [imageSize, setImageSize] = useState<EmailImageSize | null>(null);
+
   const [pressed, setPressed] = useState<Record<string, boolean>>({});
 
   const syncBlank = useCallback(() => {
     const el = editorRef.current;
     if (!el) return;
     const isBlank =
-      !(el.textContent || "").trim() && !el.querySelector("li,[data-dash]");
+      !(el.textContent || "").trim() && !el.querySelector("li,img,[data-dash]");
     el.dataset.blank = isBlank ? "true" : "false";
   }, []);
 
@@ -121,9 +155,36 @@ export const EmailEditor = forwardRef<
     );
   }, []);
 
+  // The selected image is whatever the selection wraps, so clicks, Shift+arrows and undo all agree.
+  const syncSelectedImage = useCallback(() => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    const selection = window.getSelection();
+    const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
+    let image: HTMLImageElement | null = null;
+    if (range && editor.contains(range.commonAncestorContainer)) {
+      caretRef.current = range.cloneRange();
+      if (!range.collapsed && !range.toString().trim()) {
+        const images = Array.from(editor.querySelectorAll("img")).filter((el) =>
+          range.intersectsNode(el),
+        );
+        if (images.length === 1) image = images[0];
+      }
+    }
+    // Undo can bring back an image that was selected when it was deleted, so clear every marker.
+    editor.querySelectorAll("img[data-selected]").forEach((el) => {
+      if (el !== image) el.removeAttribute("data-selected");
+    });
+    image?.setAttribute("data-selected", "");
+    imageRef.current = image;
+    const size = image?.dataset.size;
+    setImageSize(image ? (isEmailImageSize(size) ? size : "m") : null);
+  }, []);
+
   const syncToolbarState = useCallback(() => {
     const editor = editorRef.current;
     if (!editor) return;
+    syncSelectedImage();
     const blocks = selectedBlocks();
     const sel = window.getSelection();
     const inEditor = Boolean(sel?.anchorNode && editor.contains(sel.anchorNode));
@@ -157,7 +218,7 @@ export const EmailEditor = forwardRef<
       }
       return next;
     });
-  }, [selectedBlocks]);
+  }, [selectedBlocks, syncSelectedImage]);
 
   const notifyChange = useCallback(() => {
     syncBlank();
@@ -179,7 +240,10 @@ export const EmailEditor = forwardRef<
         syncBlank();
         syncToolbarState();
       },
-      isEmpty: () => !(editorRef.current?.textContent || "").trim(),
+      isEmpty: () => {
+        const el = editorRef.current;
+        return !(el?.textContent || "").trim() && !el?.querySelector("img");
+      },
       focus: () => editorRef.current?.focus(),
     }),
     [syncBlank, syncToolbarState],
@@ -228,14 +292,100 @@ export const EmailEditor = forwardRef<
     syncToolbarState();
   }
 
+  function insertImages(images: EmailContentImage[]) {
+    const editor = editorRef.current;
+    if (!editor || !images.length) return;
+    editor.focus();
+    const caret = caretRef.current;
+    const selection = window.getSelection();
+    if (caret && editor.contains(caret.commonAncestorContainer)) {
+      selection?.removeAllRanges();
+      selection?.addRange(caret);
+    } else {
+      selection?.selectAllChildren(editor);
+      selection?.collapseToEnd();
+    }
+    const anchor = selection?.anchorNode;
+    const element = anchor instanceof Element ? anchor : anchor?.parentElement;
+    const html = element?.closest("li")
+      ? images.map(editorImageHtml).join("")
+      : editorHtml(
+          images.map((image) => ({ image, align: "center", runs: [], text: "" })),
+        ) + "<p><br></p>";
+    document.execCommand("insertHTML", false, html);
+    notifyChange();
+    syncToolbarState();
+  }
+
+  async function addImageFiles(files: File[]) {
+    const results = await Promise.allSettled(files.map(prepareContentImage));
+    insertImages(
+      results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : [])),
+    );
+    const failed = results.filter((r) => r.status === "rejected").length;
+    if (failed) {
+      toast.error(
+        `Không đọc được ${failed} ảnh. Hãy dùng ảnh JPG hoặc PNG.`,
+      );
+    }
+  }
+
+  function resizeImage(size: EmailImageSize) {
+    const image = imageRef.current;
+    if (!image) return;
+    const { width } = imageBox({
+      width: Number(image.dataset.w),
+      height: Number(image.dataset.h),
+      size,
+    });
+    image.dataset.size = size;
+    image.setAttribute("width", String(width));
+    notifyChange();
+    syncToolbarState();
+  }
+
+  function handleDrop(e: React.DragEvent<HTMLDivElement>) {
+    if (draggingInsideRef.current) {
+      // The browser moves the content itself; no dragend follows when it removes the dragged node.
+      draggingInsideRef.current = false;
+      return;
+    }
+    if (!e.dataTransfer.files.length) return;
+    e.preventDefault();
+    const files = imageFiles(e.dataTransfer);
+    if (!files.length) {
+      toast.error("Chỉ chèn được tệp ảnh vào nội dung email.");
+      return;
+    }
+    const range = document.caretRangeFromPoint?.(e.clientX, e.clientY);
+    if (range && editorRef.current?.contains(range.startContainer)) {
+      caretRef.current = range;
+    }
+    void addImageFiles(files);
+  }
+
   function handlePaste(e: React.ClipboardEvent<HTMLDivElement>) {
     e.preventDefault();
     const html = e.clipboardData.getData("text/html");
+    const files = imageFiles(e.clipboardData);
     let blocks: EmailBlock[];
     if (html) {
-      blocks = readBlocks(
-        new DOMParser().parseFromString(html, "text/html").body,
-      );
+      const { body } = new DOMParser().parseFromString(html, "text/html");
+      blocks = readBlocks(body);
+      // An image copied from a web page comes as a file plus HTML that only links to it.
+      if (!blocks.length && files.length) {
+        void addImageFiles(files);
+        return;
+      }
+      const kept = blocks.filter((b) => b.image).length;
+      if (body.querySelectorAll("img").length > kept) {
+        toast.warning(
+          "Ảnh nằm trong nội dung vừa dán không đi kèm được. Hãy sao chép từng ảnh rồi dán, hoặc dùng nút Chèn ảnh.",
+        );
+      }
+    } else if (files.length) {
+      void addImageFiles(files);
+      return;
     } else {
       const holder = document.createElement("div");
       holder.style.whiteSpace = "pre";
@@ -252,7 +402,11 @@ export const EmailEditor = forwardRef<
     if (!blocks.length) return;
     const [first] = blocks;
     const inline =
-      blocks.length === 1 && !first.list && !first.dash && !first.indent;
+      blocks.length === 1 &&
+      !first.image &&
+      !first.list &&
+      !first.dash &&
+      !first.indent;
     document.execCommand(
       "insertHTML",
       false,
@@ -310,7 +464,60 @@ export const EmailEditor = forwardRef<
             </button>
           );
         })}
+        <button
+          type="button"
+          title="Chèn ảnh"
+          aria-label="Chèn ảnh"
+          onClick={() => fileInputRef.current?.click()}
+          className="flex h-7 w-7 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+        >
+          <ImagePlus className="h-3.5 w-3.5" />
+        </button>
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/*"
+          multiple
+          hidden
+          onChange={(e) => {
+            const files = Array.from(e.target.files ?? []);
+            e.target.value = "";
+            if (files.length) void addImageFiles(files);
+          }}
+        />
       </div>
+      {imageSize && (
+        <div
+          role="toolbar"
+          aria-label="Ảnh đang chọn"
+          onMouseDown={(e) => e.preventDefault()}
+          className="flex flex-wrap items-center gap-1 border-b bg-muted/40 px-2 py-1 text-xs"
+        >
+          <span className="mr-1 text-muted-foreground">Cỡ ảnh</span>
+          {IMAGE_SIZES.map(({ size, label }) => (
+            <button
+              key={size}
+              type="button"
+              aria-pressed={imageSize === size}
+              onClick={() => resizeImage(size)}
+              className={cn(
+                "h-7 rounded px-2 text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground",
+                imageSize === size && "bg-primary/15 text-primary",
+              )}
+            >
+              {label}
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={() => runCommand("delete")}
+            className="ml-auto flex h-7 items-center gap-1 rounded px-2 text-destructive transition-colors hover:bg-destructive/10"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            Xoá ảnh
+          </button>
+        </div>
+      )}
       {/* Uncontrolled contenteditable: React never reconciles its children so IME/Unikey cursors stay put. */}
       <div
         ref={editorRef}
@@ -322,6 +529,21 @@ export const EmailEditor = forwardRef<
         spellCheck={false}
         onInput={notifyChange}
         onPaste={handlePaste}
+        onClick={(e) => {
+          if (e.target instanceof HTMLImageElement) selectNode(e.target);
+        }}
+        onDragStart={() => {
+          draggingInsideRef.current = true;
+        }}
+        onDragEnd={() => {
+          draggingInsideRef.current = false;
+        }}
+        onDragOver={(e) => {
+          if (!draggingInsideRef.current && e.dataTransfer.types.includes("Files")) {
+            e.preventDefault();
+          }
+        }}
+        onDrop={handleDrop}
         className={styles.editor}
       />
     </div>

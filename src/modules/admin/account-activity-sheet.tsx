@@ -29,6 +29,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { useProfiles } from "@/modules/auth/use-profiles";
+import { useMeetings } from "@/modules/meetings/hooks";
 import { describeLog } from "@/modules/tasks/components/task-detail-panel";
 import type { AccountRow } from "@/modules/admin/constants";
 import {
@@ -122,11 +123,16 @@ export function AccountActivitySheet({
     days,
   );
   const { data: profiles = [] } = useProfiles();
+  const { data: meetings = [] } = useMeetings();
 
   const nameOf = useMemo(() => {
     const byId = new Map(profiles.map((p) => [p.id, p.full_name ?? p.email]));
     return (id: string | null) => (id ? (byId.get(id) ?? null) : null);
   }, [profiles]);
+  const meetingTitleOf = useMemo(() => {
+    const byId = new Map(meetings.map((m) => [m.id, m.title]));
+    return (id: string) => byId.get(id) ?? null;
+  }, [meetings]);
 
   const events = useMemo(() => data?.events ?? [], [data]);
 
@@ -176,7 +182,8 @@ export function AccountActivitySheet({
       case "task_change":
         return (
           <>
-            {describeLog(e.log, nameOf)} · <TaskName title={e.taskTitle} />
+            {describeLog(e.log, nameOf, meetingTitleOf)} ·{" "}
+            <TaskName title={e.taskTitle} />
           </>
         );
       case "comment":

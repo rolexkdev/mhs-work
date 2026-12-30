@@ -27,22 +27,72 @@ export interface TaskQueryFilters {
   withDeleted?: boolean;
 }
 
+const LINK_PAGE_SIZE = 1000;
+const TASK_IN_CHUNK = 100;
+
+async function fetchMeetingTaskIds(meetingId: string): Promise<string[]> {
+  const supabase = createClient();
+  const ids: string[] = [];
+  let lastTaskId: string | null = null;
+
+  while (true) {
+    let q = supabase
+      .from("task_meetings")
+      .select("task_id")
+      .eq("meeting_id", meetingId)
+      .order("task_id", { ascending: true })
+      .limit(LINK_PAGE_SIZE);
+    if (lastTaskId) q = q.gt("task_id", lastTaskId);
+    const { data, error } = await q;
+    if (error) throw error;
+    const rows = data ?? [];
+    for (const row of rows) ids.push(row.task_id);
+    if (rows.length < LINK_PAGE_SIZE) break;
+    lastTaskId = rows[rows.length - 1].task_id;
+  }
+
+  return ids;
+}
+
 export function useTasks(filters: TaskQueryFilters = {}) {
   return useQuery({
     queryKey: queryKeys.tasks(filters),
     queryFn: async (): Promise<Task[]> => {
       const supabase = createClient();
-      let q = supabase.from("tasks").select("*");
-      if (!filters.withDeleted) q = q.is("deleted_at", null);
-      if (filters.meetingId) q = q.eq("meeting_id", filters.meetingId);
-      if (filters.assigneeId) q = q.contains("assignee_ids", [filters.assigneeId]);
-      if (filters.department === NO_DEPARTMENT) q = q.is("department", null);
-      else if (filters.department) q = q.eq("department", filters.department);
-      if (filters.status) q = q.eq("status", filters.status);
-      if (filters.priority) q = q.eq("priority", filters.priority);
-      const { data, error } = await q.order("created_at", {
-        ascending: false,
-      });
+
+      const buildBaseQuery = () => {
+        let q = supabase.from("tasks").select("*");
+        if (!filters.withDeleted) q = q.is("deleted_at", null);
+        if (filters.assigneeId) q = q.contains("assignee_ids", [filters.assigneeId]);
+        if (filters.department === NO_DEPARTMENT) q = q.is("department", null);
+        else if (filters.department) q = q.eq("department", filters.department);
+        if (filters.status) q = q.eq("status", filters.status);
+        if (filters.priority) q = q.eq("priority", filters.priority);
+        return q;
+      };
+
+      if (filters.meetingId) {
+        const taskIds = await fetchMeetingTaskIds(filters.meetingId);
+        if (!taskIds.length) return [];
+        const all: Task[] = [];
+        for (let i = 0; i < taskIds.length; i += TASK_IN_CHUNK) {
+          const chunk = taskIds.slice(i, i + TASK_IN_CHUNK);
+          const { data, error } = await buildBaseQuery().in("id", chunk);
+          if (error) throw error;
+          if (data) all.push(...data);
+        }
+        all.sort((a, b) => {
+          if (a.created_at !== b.created_at) {
+            return a.created_at < b.created_at ? 1 : -1;
+          }
+          return a.id < b.id ? 1 : a.id > b.id ? -1 : 0;
+        });
+        return all;
+      }
+
+      const { data, error } = await buildBaseQuery()
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false });
       if (error) throw error;
       return data ?? [];
     },
@@ -118,7 +168,7 @@ export function useCreateTask() {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["tasks"] });
-      qc.invalidateQueries({ queryKey: ["meeting-task-counts"] });
+      qc.invalidateQueries({ queryKey: queryKeys.taskMeetings });
       toast.success("Đã tạo công việc");
     },
     onError: (e: Error) => toast.error(friendlyError(e)),
@@ -180,7 +230,7 @@ export function useDeleteTask() {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["tasks"] });
-      qc.invalidateQueries({ queryKey: ["meeting-task-counts"] });
+      qc.invalidateQueries({ queryKey: queryKeys.taskMeetings });
       toast.success("Đã chuyển công việc vào thùng rác");
     },
     onError: (e: Error) => toast.error(friendlyError(e)),
@@ -214,7 +264,7 @@ export function useRestoreTask() {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["tasks"] });
-      qc.invalidateQueries({ queryKey: ["meeting-task-counts"] });
+      qc.invalidateQueries({ queryKey: queryKeys.taskMeetings });
       toast.success("Đã khôi phục công việc");
     },
     onError: (e: Error) => toast.error(friendlyError(e)),
@@ -238,6 +288,7 @@ export function usePurgeTask() {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["tasks"] });
+      qc.invalidateQueries({ queryKey: queryKeys.taskMeetings });
       toast.success("Đã xoá vĩnh viễn công việc");
     },
     onError: (e: Error) => toast.error(friendlyError(e)),

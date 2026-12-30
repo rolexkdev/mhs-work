@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { AlertCircle, RefreshCw } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -21,17 +22,16 @@ import {
 } from "@/components/ui/select";
 import { createClient } from "@/lib/supabase/client";
 import { MEETING_STATUS_META } from "@/modules/tasks/constants";
+import { useTasks } from "@/modules/tasks/hooks";
 import {
   useCreateMeeting,
   useLinkTasksToMeeting,
+  useMeetings,
+  useTaskMeetings,
   useUpdateMeeting,
 } from "@/modules/meetings/hooks";
-import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import {
-  TaskPicker,
-  movingDescription,
-  useMovingTasks,
-} from "@/modules/meetings/task-picker";
+import { carryOverTasks } from "@/modules/meetings/meeting-links";
+import { TaskPicker } from "@/modules/meetings/task-picker";
 import { MinutesField } from "@/modules/meetings/minutes-field";
 import type { ParsedMinutes } from "@/modules/meetings/parse-minutes";
 import type { Meeting, MeetingStatus } from "@/types/database";
@@ -60,16 +60,44 @@ export function MeetingFormDialog({
   const updateMeeting = useUpdateMeeting();
   const linkTasks = useLinkTasksToMeeting();
 
+  const tasksQuery = useTasks();
+  const meetingsQuery = useMeetings();
+  const linksQuery = useTaskMeetings();
+  const tasks = useMemo(() => tasksQuery.data ?? [], [tasksQuery.data]);
+  const meetings = useMemo(() => meetingsQuery.data ?? [], [meetingsQuery.data]);
+  const links = useMemo(() => linksQuery.data ?? [], [linksQuery.data]);
+
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [date, setDate] = useState("");
   const [status, setStatus] = useState<MeetingStatus>("planned");
   const [taskIds, setTaskIds] = useState<string[]>([]);
-  const [confirmOpen, setConfirmOpen] = useState(false);
-  const moving = useMovingTasks(taskIds);
+  const preselectedRef = useRef(false);
+
+  const meetingsById = useMemo(
+    () => new Map(meetings.map((m) => [m.id, m])),
+    [meetings],
+  );
+
+  const pickerReady =
+    isEdit ||
+    (tasksQuery.isSuccess && meetingsQuery.isSuccess && linksQuery.isSuccess);
+  const pickerError =
+    !isEdit &&
+    (tasksQuery.isError || meetingsQuery.isError || linksQuery.isError);
+  const pickerLoading = !isEdit && !pickerReady && !pickerError;
+
+  const retryPickerLoad = () => {
+    if (tasksQuery.isError) void tasksQuery.refetch();
+    if (meetingsQuery.isError) void meetingsQuery.refetch();
+    if (linksQuery.isError) void linksQuery.refetch();
+  };
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      preselectedRef.current = false;
+      return;
+    }
     setTitle(meeting?.title ?? "");
     setDescription(meeting?.description ?? "");
     setDate(
@@ -86,20 +114,29 @@ export function MeetingFormDialog({
     if (parsed.date) setDate(toLocalInput(parsed.date.toISOString()));
   }
 
-  const pending = createMeeting.isPending || updateMeeting.isPending || linkTasks.isPending;
+  // Pre-tick unfinished carried-over tasks once per dialog opening, only after
+  // all three queries succeed. Refetches / Realtime never re-tick.
+  useEffect(() => {
+    if (!open || isEdit || preselectedRef.current || !pickerReady) return;
+    preselectedRef.current = true;
+    const ids = carryOverTasks(tasks, links, meetingsById).map((c) => c.task.id);
+    setTaskIds(ids);
+  }, [open, isEdit, pickerReady, tasks, links, meetingsById]);
+
+  const pending =
+    createMeeting.isPending || updateMeeting.isPending || linkTasks.isPending;
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!title.trim()) return;
-    if (!isEdit && moving.length > 0) {
-      setConfirmOpen(true);
-      return;
-    }
+    if (!isEdit && (!pickerReady || !preselectedRef.current)) return;
     void save();
   }
 
   async function save() {
-    const meeting_date = date ? new Date(date).toISOString() : new Date().toISOString();
+    const meeting_date = date
+      ? new Date(date).toISOString()
+      : new Date().toISOString();
 
     if (isEdit && meeting) {
       await updateMeeting.mutateAsync({
@@ -144,7 +181,7 @@ export function MeetingFormDialog({
           </DialogTitle>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="min-w-0 space-y-4">
           <div className="space-y-1.5">
             <Label htmlFor="m-title">Tiêu đề *</Label>
             <Input
@@ -164,7 +201,7 @@ export function MeetingFormDialog({
           />
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
+            <div className="min-w-0 space-y-1.5">
               <Label htmlFor="m-date">Thời gian họp</Label>
               <Input
                 id="m-date"
@@ -173,7 +210,7 @@ export function MeetingFormDialog({
                 onChange={(e) => setDate(e.target.value)}
               />
             </div>
-            <div className="space-y-1.5">
+            <div className="min-w-0 space-y-1.5">
               <Label>Trạng thái</Label>
               <Select
                 value={status}
@@ -194,9 +231,28 @@ export function MeetingFormDialog({
           </div>
 
           {!isEdit && (
-            <div className="space-y-1.5">
-              <Label>Gắn công việc có sẵn (tuỳ chọn)</Label>
-              <TaskPicker selected={taskIds} onChange={setTaskIds} />
+            <div className="min-w-0 space-y-1.5">
+              <Label>Gắn công việc vào cuộc họp</Label>
+              {pickerError ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
+                  <span className="flex items-center gap-1.5">
+                    <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                    Không thể tải danh sách công việc còn tồn. Vui lòng thử lại.
+                  </span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-7 px-2 text-xs text-foreground"
+                    onClick={retryPickerLoad}
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    Thử lại
+                  </Button>
+                </div>
+              ) : (
+                <TaskPicker selected={taskIds} onChange={setTaskIds} />
+              )}
             </div>
           )}
 
@@ -208,23 +264,18 @@ export function MeetingFormDialog({
             >
               Huỷ
             </Button>
-            <Button type="submit" disabled={pending}>
-              {pending ? "Đang lưu..." : isEdit ? "Lưu" : "Tạo"}
+            <Button type="submit" disabled={pending || !pickerReady}>
+              {pending
+                ? "Đang lưu..."
+                : pickerLoading
+                  ? "Đang tải..."
+                  : isEdit
+                    ? "Lưu"
+                    : "Tạo"}
             </Button>
           </DialogFooter>
         </form>
       </DialogContent>
-      <ConfirmDialog
-        open={confirmOpen}
-        onOpenChange={setConfirmOpen}
-        title="Chuyển công việc từ cuộc họp khác?"
-        description={movingDescription(moving)}
-        confirmLabel="Chuyển và tạo"
-        onConfirm={() => {
-          setConfirmOpen(false);
-          void save();
-        }}
-      />
     </Dialog>
   );
 }

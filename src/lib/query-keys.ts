@@ -14,6 +14,8 @@ export const queryKeys = {
   meetings: ["meetings"] as const,
   meeting: (id: string) => ["meetings", id] as const,
   meetingItems: (meetingId: string) => ["meeting-items", meetingId] as const,
+  /** All task-to-meeting links (0040), loaded in pages. */
+  taskMeetings: ["task-meetings"] as const,
   tasks: (
     filters?: Partial<TaskFilters> & {
       meetingId?: string | null;

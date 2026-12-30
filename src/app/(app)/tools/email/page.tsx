@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { EmailComposer } from "@/modules/tools/email/email-composer";
+import { EmailWorkspace } from "@/modules/tools/email/email-workspace";
 
 export default async function EmailComposerPage() {
   const supabase = await createClient();
@@ -9,5 +9,5 @@ export default async function EmailComposerPage() {
 
   if (!userId) redirect("/login");
 
-  return <EmailComposer userId={userId} />;
+  return <EmailWorkspace userId={userId} />;
 }

@@ -1,10 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
 import {
   AlertCircle,
-  ArrowLeft,
   Copy,
   FileText,
   Loader2,
@@ -25,6 +23,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { copyHtmlAndPlain } from "./clipboard";
 import { EmailEditor, type EmailEditorHandle } from "./email-editor";
 import {
   clearEmailDraft,
@@ -60,46 +59,12 @@ const EMPTY_FIELDS: EmailFields = {
   recipient: "",
 };
 
-async function copyHtmlAndPlain(
-  htmlText: string,
-  plain: string,
-): Promise<boolean> {
-  try {
-    await navigator.clipboard.write([
-      new ClipboardItem({
-        "text/html": new Blob([htmlText], { type: "text/html" }),
-        "text/plain": new Blob([plain], { type: "text/plain" }),
-      }),
-    ]);
-    return true;
-  } catch {
-    // Fallback for browsers that restrict the async clipboard API.
-    let handled = false;
-    const onCopy = (e: ClipboardEvent) => {
-      if (!e.clipboardData) return;
-      e.preventDefault();
-      e.clipboardData.setData("text/html", htmlText);
-      e.clipboardData.setData("text/plain", plain);
-      handled = true;
-    };
-    document.addEventListener("copy", onCopy, { once: true });
-    let ok = false;
-    try {
-      ok = document.execCommand("copy");
-    } catch {
-      ok = false;
-    } finally {
-      document.removeEventListener("copy", onCopy);
-    }
-    return ok && handled;
-  }
-}
-
 export function EmailComposer({ userId }: { userId: string }) {
   const editorRef = useRef<EmailEditorHandle | null>(null);
   const manualPickRef = useRef(false);
   const pairIdRef = useRef<EmailLanguagePairId>("vi");
   const skipNextSaveRef = useRef(false);
+  const draftWarnedRef = useRef(false);
 
   const [hydrated, setHydrated] = useState(false);
   const [templateId, setTemplateId] = useState<EmailTemplateId>("mau-1");
@@ -159,7 +124,7 @@ export function EmailComposer({ userId }: { userId: string }) {
       skipNextSaveRef.current = false;
       return;
     }
-    writeEmailDraft(userId, {
+    const saved = writeEmailDraft(userId, {
       templateId,
       pairId,
       manualPick: manualPickRef.current,
@@ -168,6 +133,12 @@ export function EmailComposer({ userId }: { userId: string }) {
       contentHtml: editorHtml(blocks),
       overrides,
     });
+    if (!saved && !draftWarnedRef.current) {
+      toast.warning(
+        "Trình duyệt không lưu được bản nháp này (có thể do nhiều ảnh). Hãy sao chép thư trước khi đóng trang.",
+      );
+    }
+    draftWarnedRef.current = !saved;
   }, [hydrated, userId, templateId, pairId, fields, indentAll, blocks, overrides]);
 
   const pair = getLanguagePair(pairId);
@@ -182,12 +153,13 @@ export function EmailComposer({ userId }: { userId: string }) {
     () =>
       emailHtml(
         templateId,
+        pairId,
         fields,
         items,
         indentAll,
         images ?? EMAIL_IMAGE_FILES,
       ),
-    [templateId, fields, items, indentAll, images],
+    [templateId, pairId, fields, items, indentAll, images],
   );
 
   const handleEditorChange = useCallback(() => {
@@ -241,7 +213,7 @@ export function EmailComposer({ userId }: { userId: string }) {
     }
     const htmlText = stripPreviewMarkers(
       whole
-        ? emailHtml(templateId, fields, items, indentAll, images)
+        ? emailHtml(templateId, pairId, fields, items, indentAll, images)
         : renderHtml(items, indentAll),
     );
     const plain = plainText(items, indentAll);
@@ -284,25 +256,6 @@ export function EmailComposer({ userId }: { userId: string }) {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="min-w-0">
-          <Link
-            href="/tools"
-            className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            Công cụ
-          </Link>
-          <h1 className="mt-1 text-xl font-semibold tracking-tight sm:text-2xl">
-            Soạn email theo mẫu
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Điền thông tin và nội dung, sao chép cả thư theo mẫu Minh Hưng –
-            Sikico rồi dán vào Zimbra.
-          </p>
-        </div>
-      </div>
-
       {imagesError && (
         <div
           role="alert"
@@ -426,12 +379,17 @@ export function EmailComposer({ userId }: { userId: string }) {
             <ol className="list-decimal space-y-1 pl-5 text-xs leading-relaxed text-muted-foreground">
               <li>
                 Ô soạn chỉ chứa <strong className="text-foreground">nội dung chính</strong>;
-                liên hệ, lời kết và chữ ký đã có trong mẫu.
+                liên hệ, lời kết và chữ ký đã có trong mẫu, tự thành song ngữ
+                theo ngôn ngữ email.
               </li>
               <li>
                 Định dạng bằng thanh công cụ phía trên ô soạn, giống khi viết
                 mail trong Zimbra. Dán từ Word giữ được in đậm, nghiêng và danh
                 sách.
+              </li>
+              <li>
+                Chèn ảnh bằng nút Chèn ảnh, dán (Ctrl+V) hoặc kéo thả vào ô soạn.
+                Bấm vào ảnh để đổi cỡ hoặc xoá.
               </li>
               <li>
                 Kiểm tra bản xem trước bên phải: chữ{" "}
