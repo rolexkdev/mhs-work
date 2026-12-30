@@ -12,7 +12,6 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -33,6 +32,8 @@ import {
 } from "@/modules/meetings/hooks";
 import { carryOverTasks } from "@/modules/meetings/meeting-links";
 import { TaskPicker } from "@/modules/meetings/task-picker";
+import { MinutesField } from "@/modules/meetings/minutes-field";
+import type { ParsedMinutes } from "@/modules/meetings/parse-minutes";
 import type { Meeting, MeetingStatus } from "@/types/database";
 
 const STATUS_ORDER: MeetingStatus[] = ["planned", "ongoing", "closed"];
@@ -106,6 +107,13 @@ export function MeetingFormDialog({
     setTaskIds([]);
   }, [open, meeting]);
 
+  /** A new meeting also takes its title and date from the minutes. */
+  function handleImported(parsed: ParsedMinutes) {
+    if (isEdit) return;
+    if (parsed.title && !title.trim()) setTitle(parsed.title);
+    if (parsed.date) setDate(toLocalInput(parsed.date.toISOString()));
+  }
+
   // Pre-tick unfinished carried-over tasks once per dialog opening, only after
   // all three queries succeed. Refetches / Realtime never re-tick.
   useEffect(() => {
@@ -166,7 +174,7 @@ export function MeetingFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] grid-cols-[minmax(0,1fr)] overflow-y-auto">
+      <DialogContent className="max-h-[90vh] grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>
             {isEdit ? "Chỉnh sửa cuộc họp" : "Tạo cuộc họp giao ban"}
@@ -186,15 +194,11 @@ export function MeetingFormDialog({
             />
           </div>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="m-desc">Nội dung họp</Label>
-            <Textarea
-              id="m-desc"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Có thể để trống."
-            />
-          </div>
+          <MinutesField
+            value={description}
+            onChange={setDescription}
+            onImported={handleImported}
+          />
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="min-w-0 space-y-1.5">
