@@ -28,6 +28,12 @@ export function canSendComment(text: string, images: CommentImageDraft[]) {
   );
 }
 
+/** Finder puts the names of the copied files next to them as text. */
+function isFileNames(text: string, files: File[]) {
+  const names = new Set(files.map((f) => f.name));
+  return text.split(/[\r\n]+/).every((line) => !line || names.has(line));
+}
+
 /** Mention box that also takes images: toolbar button, paste and drop. */
 export function CommentEditor({
   images,
@@ -41,6 +47,7 @@ export function CommentEditor({
   const [dragging, setDragging] = useState(false);
 
   async function addFiles(files: File[]) {
+    if (textarea.disabled) return;
     const accepted = files.slice(0, MAX_COMMENT_IMAGES - images.length);
     if (accepted.length < files.length) {
       toast.error(
@@ -77,15 +84,15 @@ export function CommentEditor({
   return (
     <div
       onPaste={(e) => {
-        // Excel and Word put a picture next to the text: keep the text.
-        if (e.clipboardData.getData("text/plain")) return;
         const files = Array.from(e.clipboardData.files);
         if (!files.length) return;
+        // Excel and Word put a picture next to the text: keep the text.
+        if (!isFileNames(e.clipboardData.getData("text/plain"), files)) return;
         e.preventDefault();
         void addFiles(files);
       }}
       onDragOver={(e) => {
-        if (!e.dataTransfer.types.includes("Files")) return;
+        if (textarea.disabled || !e.dataTransfer.types.includes("Files")) return;
         e.preventDefault();
         e.dataTransfer.dropEffect = "copy";
         setDragging(true);
@@ -98,7 +105,7 @@ export function CommentEditor({
       onDrop={(e) => {
         setDragging(false);
         const files = Array.from(e.dataTransfer.files);
-        if (!files.length) return;
+        if (textarea.disabled || !files.length) return;
         e.preventDefault();
         void addFiles(files);
       }}
@@ -114,8 +121,9 @@ export function CommentEditor({
             type="button"
             title="Thêm ảnh (có thể dán hoặc kéo thả)"
             aria-label="Thêm ảnh"
+            disabled={textarea.disabled}
             onClick={() => inputRef.current?.click()}
-            className="flex h-7 w-7 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+            className="flex h-7 w-7 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground disabled:pointer-events-none"
           >
             <ImagePlus className="h-3.5 w-3.5" />
           </button>
@@ -135,6 +143,7 @@ export function CommentEditor({
       />
       <DraftImages
         images={images}
+        disabled={textarea.disabled}
         onRemove={(key) =>
           onImagesChange((prev) => prev.filter((i) => i.key !== key))
         }

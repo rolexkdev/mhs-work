@@ -41,19 +41,24 @@ async function removeImageFiles(images: TaskCommentImage[]) {
     .remove(images.map((i) => i.path));
 }
 
-/** Uploads the new files of a comment box; on failure none of them is kept. */
-async function uploadDraftImages(taskId: string, drafts: CommentImageDraft[]) {
+/**
+ * Uploads the new files of a comment box; on failure none of them is kept.
+ * The path holds the author's id, which the database checks (0043).
+ */
+async function uploadNewImages(
+  taskId: string,
+  userId: string,
+  drafts: CommentImageDraft[],
+) {
   const bucket = createClient().storage.from(ATTACHMENT_BUCKET);
   const uploaded: TaskCommentImage[] = [];
   let failure: unknown = null;
   const images = await Promise.all(
-    drafts.map(async ({ saved, file }) => {
-      if (saved) return saved;
-      if (!file) throw new Error("Ảnh chưa được đọc xong.");
+    drafts.flatMap(({ file }) => file ?? []).map(async (file) => {
       const id = `${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
       const ext = file.blob.type === "image/png" ? "png" : "jpg";
       const image: TaskCommentImage = {
-        path: `comments/${taskId}/${id}.${ext}`,
+        path: `comments/${taskId}/${userId}/${id}.${ext}`,
         width: file.width,
         height: file.height,
       };
@@ -67,7 +72,15 @@ async function uploadDraftImages(taskId: string, drafts: CommentImageDraft[]) {
     await removeImageFiles(uploaded);
     throw failure;
   }
-  return { images, uploaded };
+  return images;
+}
+
+async function currentUserId() {
+  const {
+    data: { user },
+  } = await createClient().auth.getUser();
+  if (!user) throw new Error("Chưa đăng nhập");
+  return user.id;
 }
 
 /**
@@ -91,6 +104,7 @@ export function useCommentImageUrl(path: string) {
       return url;
     },
     staleTime: 50 * 60_000,
+    refetchInterval: 50 * 60_000,
     refetchOnWindowFocus: true,
     retry: 1,
   });
@@ -154,14 +168,11 @@ export function useAddComment(taskId: string) {
       images?: CommentImageDraft[];
     }) => {
       const supabase = createClient();
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (!user) throw new Error("Chưa đăng nhập");
-      const { images, uploaded } = await uploadDraftImages(taskId, drafts);
+      const userId = await currentUserId();
+      const images = await uploadNewImages(taskId, userId, drafts);
       const { error } = await supabase.from("task_comments").insert({
         task_id: taskId,
-        user_id: user.id,
+        user_id: userId,
         content,
         parent_id: parentId,
         mentioned_ids: mentionedIds,
@@ -169,7 +180,7 @@ export function useAddComment(taskId: string) {
         ...(images.length ? { images } : {}),
       });
       if (error) {
-        await discardUploads(error, uploaded);
+        await discardUploads(error, images);
         throw error;
       }
     },
@@ -194,18 +205,49 @@ export function useUpdateComment(taskId: string) {
       content: string;
       mentionedIds: string[];
       images: CommentImageDraft[];
-      /** Images of the comment before this edit. */
+      /** Images of the comment when the edit was opened. */
       savedImages: TaskCommentImage[];
     }) => {
       const supabase = createClient();
-      const { images, uploaded } = await uploadDraftImages(taskId, drafts);
+      const kept = new Set(drafts.map((d) => d.saved?.path));
+      const removed = new Set(
+        savedImages.map((i) => i.path).filter((path) => !kept.has(path)),
+      );
+      const added = drafts.some((d) => d.file);
+
+      // The images may have changed in another tab since the edit was opened,
+      // so only this edit's changes are applied to the current list.
+      let images: TaskCommentImage[] | null = null;
+      let uploaded: TaskCommentImage[] = [];
+      let dropped: TaskCommentImage[] = [];
+      if (added || removed.size) {
+        const { data, error } = await supabase
+          .from("task_comments")
+          .select("images")
+          .eq("id", id)
+          .single();
+        if (error) throw error;
+        const rest = data.images.filter((i) => !removed.has(i.path));
+        dropped = data.images.filter((i) => removed.has(i.path));
+        if (
+          rest.length + drafts.filter((d) => d.file).length >
+          MAX_COMMENT_IMAGES
+        ) {
+          throw new Error(
+            `Mỗi bình luận tối đa ${MAX_COMMENT_IMAGES} ảnh. Bình luận này vừa được thêm ảnh ở nơi khác.`,
+          );
+        }
+        uploaded = await uploadNewImages(taskId, await currentUserId(), drafts);
+        images = [...rest, ...uploaded];
+      }
+
       // single(): when no row was changed, the removed images must stay.
       const { error } = await supabase
         .from("task_comments")
         .update({
           content,
           mentioned_ids: mentionedIds,
-          ...(images.length || savedImages.length ? { images } : {}),
+          ...(images ? { images } : {}),
         })
         .eq("id", id)
         .select("id")
@@ -214,8 +256,7 @@ export function useUpdateComment(taskId: string) {
         await discardUploads(error, uploaded);
         throw error;
       }
-      const kept = new Set(images.map((i) => i.path));
-      void removeImageFiles(savedImages.filter((i) => !kept.has(i.path)));
+      void removeImageFiles(dropped);
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: key(taskId) });

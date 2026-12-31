@@ -59,6 +59,7 @@ export function FormatTextarea({
   textareaRef,
   wrapTextarea,
   toolbarEnd,
+  disabled,
   className,
 }: {
   id?: string;
@@ -76,6 +77,8 @@ export function FormatTextarea({
   wrapTextarea?: (node: React.ReactElement) => React.ReactNode;
   /** Extra buttons after the formatting ones. */
   toolbarEnd?: React.ReactNode;
+  /** Blocks editing but keeps the focus, e.g. while the text is being sent. */
+  disabled?: boolean;
   className?: string;
 }) {
   const innerRef = useRef<HTMLTextAreaElement | null>(null);
@@ -116,6 +119,7 @@ export function FormatTextarea({
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
+    if (disabled) return;
     const mod = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey;
     if (mod && (e.key === "b" || e.key === "B")) {
       e.preventDefault();
@@ -161,6 +165,8 @@ export function FormatTextarea({
         })
       }
       onKeyDown={handleKeyDown}
+      readOnly={disabled}
+      aria-disabled={disabled}
       placeholder={placeholder}
       autoFocus={autoFocus}
       minRows={minRows}
@@ -174,6 +180,7 @@ export function FormatTextarea({
       onBlur={onBlur}
       className={cn(
         "rounded-md border border-input bg-background ring-offset-background focus-within:ring-1 focus-within:ring-ring",
+        disabled && "opacity-60",
         className,
       )}
     >
@@ -188,8 +195,9 @@ export function FormatTextarea({
             type="button"
             title={label}
             aria-label={label}
+            disabled={disabled}
             onClick={() => applyFormat(format)}
-            className="flex h-7 w-7 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+            className="flex h-7 w-7 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground disabled:pointer-events-none"
           >
             <Icon className="h-3.5 w-3.5" />
           </button>

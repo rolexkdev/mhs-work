@@ -23,7 +23,7 @@ import {
   useUpdateComment,
   type CommentImageDraft,
 } from "@/modules/tasks/comment-hooks";
-import type { TaskComment } from "@/types/database";
+import type { TaskComment, TaskCommentImage } from "@/types/database";
 import { CommentEditor, canSendComment } from "./comment-editor";
 import { CommentImages } from "./comment-images";
 import { FormattedComment } from "./formatted-comment";
@@ -63,6 +63,7 @@ export function CommentSection({
   const [draft, setDraft] = useState("");
   const [draftMentionedIds, setDraftMentionedIds] = useState<string[]>([]);
   const [draftImages, setDraftImages] = useState<CommentImageDraft[]>([]);
+  const [editSavedImages, setEditSavedImages] = useState<TaskCommentImage[]>([]);
   const [editInitialMentions, setEditInitialMentions] = useState<
     MentionEntry[] | undefined
   >(undefined);
@@ -74,6 +75,10 @@ export function CommentSection({
 
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [historyId, setHistoryId] = useState<string | null>(null);
+
+  // A box is cleared once its comment is saved, so it is locked until then.
+  const sendingReply = add.isPending && !!add.variables?.parentId;
+  const sendingNew = add.isPending && !sendingReply;
 
   // A file dropped beside a comment box would make the browser leave the page.
   useEffect(() => {
@@ -123,6 +128,7 @@ export function CommentSection({
     setDraftMentionedIds(c.mentioned_ids ?? []);
     setEditInitialMentions(initial);
     setDraftImages((c.images ?? []).map((i) => ({ key: i.path, saved: i })));
+    setEditSavedImages(c.images ?? []);
   }
 
   function startReply(c: TaskComment) {
@@ -219,7 +225,8 @@ export function CommentSection({
               <span className="ml-2 text-muted-foreground">
                 <button
                   type="button"
-                  className="hover:text-foreground hover:underline"
+                  className="hover:text-foreground hover:underline disabled:pointer-events-none disabled:opacity-50"
+                  disabled={sendingReply}
                   onClick={() => startReply(c)}
                 >
                   Trả lời
@@ -231,7 +238,8 @@ export function CommentSection({
                       <>
                         <button
                           type="button"
-                          className="hover:text-foreground hover:underline"
+                          className="hover:text-foreground hover:underline disabled:pointer-events-none disabled:opacity-50"
+                          disabled={update.isPending}
                           onClick={() => startEdit(c)}
                         >
                           Sửa
@@ -256,6 +264,7 @@ export function CommentSection({
               <CommentEditor
                 images={draftImages}
                 onImagesChange={setDraftImages}
+                disabled={update.isPending}
                 value={draft}
                 onChange={(t, ids) => {
                   setDraft(t);
@@ -270,6 +279,7 @@ export function CommentSection({
                   type="button"
                   size="sm"
                   variant="outline"
+                  disabled={update.isPending}
                   onClick={() => setEditingId(null)}
                 >
                   Huỷ
@@ -287,7 +297,7 @@ export function CommentSection({
                         content: draft.trim(),
                         mentionedIds: draftMentionedIds,
                         images: draftImages,
-                        savedImages: c.images ?? [],
+                        savedImages: editSavedImages,
                       },
                       { onSuccess: () => setEditingId(null) },
                     )
@@ -350,6 +360,7 @@ export function CommentSection({
                       <CommentEditor
                         images={replyImages}
                         onImagesChange={setReplyImages}
+                        disabled={sendingReply}
                         key={`${replyTarget.parentId}:${replyTarget.initialText}`}
                         value={replyText}
                         onChange={(t, ids) => {
@@ -368,6 +379,7 @@ export function CommentSection({
                           type="button"
                           size="sm"
                           variant="outline"
+                          disabled={sendingReply}
                           onClick={() => setReplyTarget(null)}
                         >
                           Huỷ
@@ -409,6 +421,7 @@ export function CommentSection({
           <CommentEditor
             images={images}
             onImagesChange={setImages}
+            disabled={sendingNew}
             value={text}
             onChange={(t, ids) => {
               setText(t);
@@ -469,8 +482,8 @@ export function CommentHistoryDialog({
 
   // Each history row holds the text that was replaced; the version that
   // replaced it was written at that row's created_at. So version i was written
-  // at edits[i-1].created_at (the first at the comment's creation), and the
-  // live text at the last edit's time.
+  // at edits[i-1].created_at (the first at the comment's creation). The live
+  // version may be newer than the last row: changing only images adds none.
   const versions = comment
     ? [
         ...edits.map((e, i) => ({
@@ -481,9 +494,7 @@ export function CommentHistoryDialog({
         {
           id: "current",
           content: comment.content,
-          at: edits.length
-            ? edits[edits.length - 1].created_at
-            : (comment.edited_at ?? comment.created_at),
+          at: comment.edited_at ?? comment.created_at,
         },
       ].reverse()
     : [];

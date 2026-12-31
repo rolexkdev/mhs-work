@@ -1,7 +1,8 @@
 -- =============================================================
 -- 0043 — Images in task comments
 --   * task_comments.images: up to 5 {path, width, height}. The files are in
---     the private bucket task-attachments, under comments/<task id>/.
+--     the private bucket task-attachments, under
+--     comments/<task id>/<author id>/.
 --   * A comment may have images and no text; notifications then show
 --     '[Hình ảnh]'.
 --   * Changing the images marks the comment as edited. The edit history
@@ -18,11 +19,18 @@
 alter table public.task_comments
   add column if not exists images jsonb not null default '[]'::jsonb;
 
--- The app deletes the listed files with the comment, so a path must point
--- into the comment folder of the same task.
+alter table public.task_comments
+  drop constraint if exists task_comments_images_check;
+-- Signature of an earlier draft of this migration.
+drop function if exists public.comment_images_valid(jsonb, uuid);
+
+-- The app deletes the listed files with the comment, also when an admin
+-- deletes it. So a path must point into the author's own folder: otherwise a
+-- comment could list a colleague's image and take it down with it.
 create or replace function public.comment_images_valid(
   p_images  jsonb,
-  p_task_id uuid
+  p_task_id uuid,
+  p_user_id uuid
 )
 returns boolean
 language sql
@@ -35,7 +43,8 @@ as $$
     else coalesce((
       select bool_and(coalesce(
                jsonb_typeof(i -> 'path') = 'string'
-               and (i ->> 'path') ~ ('^comments/' || p_task_id || '/[A-Za-z0-9_-]+\.[a-z]+$')
+               and (i ->> 'path') ~ ('^comments/' || p_task_id || '/' || p_user_id
+                                      || '/[A-Za-z0-9_-]+\.[a-z]+$')
                and jsonb_typeof(i -> 'width') = 'number'
                and jsonb_typeof(i -> 'height') = 'number',
              false))
@@ -45,10 +54,8 @@ as $$
 $$;
 
 alter table public.task_comments
-  drop constraint if exists task_comments_images_check;
-alter table public.task_comments
   add constraint task_comments_images_check
-  check (public.comment_images_valid(images, task_id));
+  check (public.comment_images_valid(images, task_id, user_id));
 
 -- ---------- Editing ----------
 create or replace function public.touch_task_comment()
@@ -280,7 +287,7 @@ notify pgrst, 'reload schema';
 --   insert into public.tasks (title, created_by, assignee_ids)
 --   values ('QA 0043', v_author, array[v_other]) returning * into v_task;
 --   v_img := jsonb_build_array(jsonb_build_object(
---     'path', 'comments/' || v_task.id || '/a-1.png', 'width', 10, 'height', 20));
+--     'path', 'comments/' || v_task.id || '/' || v_author || '/a-1.png', 'width', 10, 'height', 20));
 --
 --   -- Images without text are saved and notified as [Hình ảnh].
 --   insert into public.task_comments (task_id, user_id, content, images)
@@ -303,12 +310,20 @@ notify pgrst, 'reload schema';
 --   assert v_row.edited_at is not null, 'edited_at';
 --   assert not exists (select 1 from public.task_comment_edits where comment_id = v_id), 'history';
 --
+--   -- Somebody else's image is rejected.
+--   begin
+--     insert into public.task_comments (task_id, user_id, content, images)
+--     values (v_task.id, v_other, 'x', v_img);
+--     raise exception 'image of another author accepted';
+--   exception when check_violation then null;
+--   end;
+--
 --   -- Bad lists are rejected: another folder, more than 5, not a list.
 --   assert not public.comment_images_valid(jsonb_build_array(jsonb_build_object(
---     'path', v_task.id || '/a.png', 'width', 1, 'height', 1)), v_task.id), 'folder';
---   assert not public.comment_images_valid(v_img || v_img || v_img || v_img || v_img || v_img, v_task.id), 'six';
---   assert not public.comment_images_valid('{}', v_task.id), 'object';
---   assert not public.comment_images_valid('[1]', v_task.id), 'number';
+--     'path', v_task.id || '/a.png', 'width', 1, 'height', 1)), v_task.id, v_author), 'folder';
+--   assert not public.comment_images_valid(v_img || v_img || v_img || v_img || v_img || v_img, v_task.id, v_author), 'six';
+--   assert not public.comment_images_valid('{}', v_task.id, v_author), 'object';
+--   assert not public.comment_images_valid('[1]', v_task.id, v_author), 'number';
 --
 --   -- The placeholder kept for replies has no images.
 --   insert into public.task_comments (task_id, user_id, content, parent_id)

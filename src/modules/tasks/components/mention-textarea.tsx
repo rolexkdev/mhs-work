@@ -30,6 +30,7 @@ export function MentionTextarea({
   submitOnEnter = false,
   onSubmit,
   toolbarEnd,
+  disabled,
   className,
 }: {
   value: string;
@@ -43,6 +44,7 @@ export function MentionTextarea({
   onSubmit?: () => void;
   /** Extra toolbar buttons after the formatting ones. */
   toolbarEnd?: React.ReactNode;
+  disabled?: boolean;
   className?: string;
 }) {
   const { data: profiles = [] } = useProfiles();
@@ -199,6 +201,7 @@ export function MentionTextarea({
         textareaRef={textareaRef}
         wrapTextarea={(el) => <PopoverAnchor asChild>{el}</PopoverAnchor>}
         toolbarEnd={toolbarEnd}
+        disabled={disabled}
         className={className}
       />
       <PopoverContent

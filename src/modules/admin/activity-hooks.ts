@@ -170,7 +170,7 @@ export function useAccountActivity(userId: string | null, days: number) {
           at: c.created_at,
           taskId: c.task_id,
           taskTitle: null,
-          content: c.content,
+          content: c.content || (c.images?.length ? "[Hình ảnh]" : ""),
         });
       }
 

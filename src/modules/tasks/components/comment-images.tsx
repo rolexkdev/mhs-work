@@ -73,9 +73,10 @@ function LargeImage({ path }: { path: string }) {
 
 function SavedImage({ path, className }: { path: string; className: string }) {
   const { data: url, isError } = useCommentImageUrl(path);
-  const [broken, setBroken] = useState(false);
+  // Kept per URL, so a renewed one is tried again.
+  const [brokenUrl, setBrokenUrl] = useState<string | null>(null);
 
-  if (isError || broken) {
+  if (url ? brokenUrl === url : isError) {
     return (
       <span
         title="Không tải được ảnh"
@@ -93,7 +94,7 @@ function SavedImage({ path, className }: { path: string; className: string }) {
       src={url}
       alt="Ảnh trong bình luận"
       loading="lazy"
-      onError={() => setBroken(true)}
+      onError={() => setBrokenUrl(url)}
       className={className}
     />
   );
@@ -111,9 +112,11 @@ function ImageSpinner() {
 export function DraftImages({
   images,
   onRemove,
+  disabled,
 }: {
   images: CommentImageDraft[];
   onRemove: (key: string) => void;
+  disabled?: boolean;
 }) {
   if (!images.length) return null;
   return (
@@ -137,8 +140,9 @@ export function DraftImages({
             type="button"
             aria-label="Bỏ ảnh"
             title="Bỏ ảnh"
+            disabled={disabled}
             onClick={() => onRemove(image.key)}
-            className="absolute right-0.5 top-0.5 flex h-6 w-6 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="absolute right-0.5 top-0.5 flex h-6 w-6 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80 disabled:pointer-events-none disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <X className="h-3.5 w-3.5" />
           </button>
