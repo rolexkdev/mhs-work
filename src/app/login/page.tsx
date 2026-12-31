@@ -60,10 +60,6 @@ export default function LoginPage() {
           </div>
 
           <form action={formAction} className="mt-6 space-y-4">
-            <Suspense>
-              <NextField />
-            </Suspense>
-
             <div className="space-y-1.5">
               <Label htmlFor="email">Email</Label>
               <Input
@@ -94,6 +90,13 @@ export default function LoginPage() {
             )}
 
             <SubmitButton />
+
+            {/* Must not be the form's first child: React puts the server
+                action's hidden inputs there, and hydration fails when it finds
+                them in place of a Suspense boundary. */}
+            <Suspense>
+              <NextField />
+            </Suspense>
           </form>
 
           {/* Chưa có tính năng tự lấy lại mật khẩu → chỉ rõ phải hỏi ai */}
