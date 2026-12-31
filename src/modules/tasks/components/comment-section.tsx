@@ -482,7 +482,8 @@ export function CommentHistoryDialog({
   );
 
   const versions = comment ? commentHistory(comment, edits) : [];
-  // Rows that only changed images have no text, so this may be an older row.
+  // Mentions are known only for the current text. Rows that only changed images
+  // have no text, so it may be in an older row.
   const currentText = versions.find((v) => v.content !== null);
 
   return (
@@ -495,11 +496,12 @@ export function CommentHistoryDialog({
           <p className="text-sm text-muted-foreground">Đang tải...</p>
         ) : (
           <ol className="space-y-3">
-            {versions.map((v) => (
+            {versions.map((v, i) => (
               <li key={v.id} className="rounded-md border p-3">
                 <p className="text-xs text-muted-foreground">
-                  {v.content !== null &&
-                    (v === currentText ? "Hiện tại · " : "Phiên bản cũ · ")}
+                  {i === 0
+                    ? "Hiện tại · "
+                    : v.content !== null && "Phiên bản cũ · "}
                   {nameOf(comment?.user_id ?? null) ?? "Người dùng"} ·{" "}
                   {formatDateTime(v.at)}
                 </p>

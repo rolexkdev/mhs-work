@@ -221,28 +221,30 @@ export function useUpdateComment(taskId: string) {
       const added = drafts.some((d) => d.file);
 
       // The images may have changed in another tab since the edit was opened,
-      // so only this edit's changes are applied to the current list.
+      // so only this edit's changes are applied to the current list. It is
+      // read after the upload, which can take long.
       let images: TaskCommentImage[] | null = null;
       let uploaded: TaskCommentImage[] = [];
       let dropped: TaskCommentImage[] = [];
       if (added || removed.size) {
+        uploaded = await uploadNewImages(taskId, await currentUserId(), drafts);
         const { data, error } = await supabase
           .from("task_comments")
           .select("images")
           .eq("id", id)
           .single();
-        if (error) throw error;
+        if (error) {
+          await removeImageFiles(uploaded);
+          throw error;
+        }
         const rest = data.images.filter((i) => !removed.has(i.path));
         dropped = data.images.filter((i) => removed.has(i.path));
-        if (
-          rest.length + drafts.filter((d) => d.file).length >
-          MAX_COMMENT_IMAGES
-        ) {
+        if (rest.length + uploaded.length > MAX_COMMENT_IMAGES) {
+          await removeImageFiles(uploaded);
           throw new Error(
             `Mỗi bình luận tối đa ${MAX_COMMENT_IMAGES} ảnh. Bình luận này vừa được thêm ảnh ở nơi khác.`,
           );
         }
-        uploaded = await uploadNewImages(taskId, await currentUserId(), drafts);
         images = [...rest, ...uploaded];
       }
 
