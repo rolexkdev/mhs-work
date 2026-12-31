@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Brand } from "@/components/brand";
+import { PasswordInput } from "@/components/password-input";
 
 function SubmitButton() {
   const { pending } = useFormStatus();
@@ -74,10 +75,9 @@ export default function LoginPage() {
 
             <div className="space-y-1.5">
               <Label htmlFor="password">Mật khẩu</Label>
-              <Input
+              <PasswordInput
                 id="password"
                 name="password"
-                type="password"
                 required
                 autoComplete="current-password"
               />
