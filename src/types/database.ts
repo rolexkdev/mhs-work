@@ -140,6 +140,13 @@ export type TaskCategory = Timestamps & {
   updated_at: string;
 };
 
+/** Image of a comment (0043): a file in the task-attachments bucket. */
+export type TaskCommentImage = {
+  path: string;
+  width: number;
+  height: number;
+};
+
 export type TaskComment = Timestamps & {
   id: string;
   task_id: string;
@@ -153,6 +160,8 @@ export type TaskComment = Timestamps & {
   mentioned_ids: string[];
   /** Soft-delete timestamp when a top-level comment still has replies (0035). */
   deleted_at: string | null;
+  /** At most 5 (0043). */
+  images: TaskCommentImage[];
 };
 
 /** Previous text of an edited comment (written by a trigger). */
@@ -526,6 +535,7 @@ export interface Database {
           | "parent_id"
           | "mentioned_ids"
           | "deleted_at"
+          | "images"
         >;
         Update: Update<TaskComment>;
         Relationships: Rel[];
