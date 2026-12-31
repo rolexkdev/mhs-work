@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Send } from "lucide-react";
 import { formatDateTime, initials } from "@/lib/format";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -21,10 +21,13 @@ import {
   useComments,
   useDeleteComment,
   useUpdateComment,
+  type CommentImageDraft,
 } from "@/modules/tasks/comment-hooks";
-import type { TaskComment } from "@/types/database";
+import { commentHistory } from "@/modules/tasks/comment-history";
+import type { TaskComment, TaskCommentImage } from "@/types/database";
+import { CommentEditor, canSendComment } from "./comment-editor";
+import { CommentImages } from "./comment-images";
 import { FormattedComment } from "./formatted-comment";
-import { MentionTextarea } from "./mention-textarea";
 import { mentionDisplayName, type MentionEntry } from "./mention-utils";
 
 type ReplyTarget = {
@@ -55,10 +58,13 @@ export function CommentSection({
 
   const [text, setText] = useState("");
   const [mentionedIds, setMentionedIds] = useState<string[]>([]);
+  const [images, setImages] = useState<CommentImageDraft[]>([]);
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [draftMentionedIds, setDraftMentionedIds] = useState<string[]>([]);
+  const [draftImages, setDraftImages] = useState<CommentImageDraft[]>([]);
+  const [editSavedImages, setEditSavedImages] = useState<TaskCommentImage[]>([]);
   const [editInitialMentions, setEditInitialMentions] = useState<
     MentionEntry[] | undefined
   >(undefined);
@@ -66,9 +72,29 @@ export function CommentSection({
   const [replyTarget, setReplyTarget] = useState<ReplyTarget | null>(null);
   const [replyText, setReplyText] = useState("");
   const [replyMentionedIds, setReplyMentionedIds] = useState<string[]>([]);
+  const [replyImages, setReplyImages] = useState<CommentImageDraft[]>([]);
 
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [historyId, setHistoryId] = useState<string | null>(null);
+
+  // A box is cleared once its comment is saved, so it is locked until then.
+  const sendingReply = add.isPending && !!add.variables?.parentId;
+  const sendingNew = add.isPending && !sendingReply;
+
+  // A file dropped beside a comment box would make the browser leave the page.
+  useEffect(() => {
+    const block = (e: DragEvent) => {
+      if (e.defaultPrevented || !e.dataTransfer?.types.includes("Files")) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "none";
+    };
+    window.addEventListener("dragover", block);
+    window.addEventListener("drop", block);
+    return () => {
+      window.removeEventListener("dragover", block);
+      window.removeEventListener("drop", block);
+    };
+  }, []);
 
   const profileById = useMemo(
     () => new Map(profiles.map((p) => [p.id, p])),
@@ -102,10 +128,13 @@ export function CommentSection({
     setDraft(c.content);
     setDraftMentionedIds(c.mentioned_ids ?? []);
     setEditInitialMentions(initial);
+    setDraftImages((c.images ?? []).map((i) => ({ key: i.path, saved: i })));
+    setEditSavedImages(c.images ?? []);
   }
 
   function startReply(c: TaskComment) {
     const parentId = c.parent_id ?? c.id;
+    setReplyImages([]);
     if (c.parent_id) {
       // Replying to a reply attaches to the same thread and pre-fills @Name.
       const p = profileById.get(c.user_id);
@@ -127,14 +156,14 @@ export function CommentSection({
   }
 
   function submitNewComment() {
-    const trimmed = text.trim();
-    if (!trimmed || add.isPending) return;
+    if (!canSendComment(text, images) || add.isPending) return;
     add.mutate(
-      { content: trimmed, parentId: null, mentionedIds },
+      { content: text.trim(), parentId: null, mentionedIds, images },
       {
         onSuccess: () => {
           setText("");
           setMentionedIds([]);
+          setImages([]);
         },
       },
     );
@@ -142,19 +171,20 @@ export function CommentSection({
 
   function submitReply() {
     if (!replyTarget) return;
-    const trimmed = replyText.trim();
-    if (!trimmed || add.isPending) return;
+    if (!canSendComment(replyText, replyImages) || add.isPending) return;
     add.mutate(
       {
-        content: trimmed,
+        content: replyText.trim(),
         parentId: replyTarget.parentId,
         mentionedIds: replyMentionedIds,
+        images: replyImages,
       },
       {
         onSuccess: () => {
           setReplyTarget(null);
           setReplyText("");
           setReplyMentionedIds([]);
+          setReplyImages([]);
         },
       },
     );
@@ -196,7 +226,8 @@ export function CommentSection({
               <span className="ml-2 text-muted-foreground">
                 <button
                   type="button"
-                  className="hover:text-foreground hover:underline"
+                  className="hover:text-foreground hover:underline disabled:pointer-events-none disabled:opacity-50"
+                  disabled={sendingReply}
                   onClick={() => startReply(c)}
                 >
                   Trả lời
@@ -208,7 +239,8 @@ export function CommentSection({
                       <>
                         <button
                           type="button"
-                          className="hover:text-foreground hover:underline"
+                          className="hover:text-foreground hover:underline disabled:pointer-events-none disabled:opacity-50"
+                          disabled={update.isPending}
                           onClick={() => startEdit(c)}
                         >
                           Sửa
@@ -230,7 +262,10 @@ export function CommentSection({
           </p>
           {editing ? (
             <div className="space-y-2 pt-1">
-              <MentionTextarea
+              <CommentEditor
+                images={draftImages}
+                onImagesChange={setDraftImages}
+                disabled={update.isPending}
                 value={draft}
                 onChange={(t, ids) => {
                   setDraft(t);
@@ -245,6 +280,7 @@ export function CommentSection({
                   type="button"
                   size="sm"
                   variant="outline"
+                  disabled={update.isPending}
                   onClick={() => setEditingId(null)}
                 >
                   Huỷ
@@ -252,13 +288,17 @@ export function CommentSection({
                 <Button
                   type="button"
                   size="sm"
-                  disabled={!draft.trim() || update.isPending}
+                  disabled={
+                    !canSendComment(draft, draftImages) || update.isPending
+                  }
                   onClick={() =>
                     update.mutate(
                       {
                         id: c.id,
                         content: draft.trim(),
                         mentionedIds: draftMentionedIds,
+                        images: draftImages,
+                        savedImages: editSavedImages,
                       },
                       { onSuccess: () => setEditingId(null) },
                     )
@@ -269,11 +309,16 @@ export function CommentSection({
               </div>
             </div>
           ) : (
-            <FormattedComment
-              content={c.content}
-              mentionedIds={c.mentioned_ids ?? []}
-              profiles={profiles}
-            />
+            <>
+              {c.content && (
+                <FormattedComment
+                  content={c.content}
+                  mentionedIds={c.mentioned_ids ?? []}
+                  profiles={profiles}
+                />
+              )}
+              <CommentImages images={c.images ?? []} />
+            </>
           )}
         </div>
       </div>
@@ -313,7 +358,10 @@ export function CommentSection({
                   ))}
                   {isReplyingHere && (
                     <div className="space-y-2 pt-1">
-                      <MentionTextarea
+                      <CommentEditor
+                        images={replyImages}
+                        onImagesChange={setReplyImages}
+                        disabled={sendingReply}
                         key={`${replyTarget.parentId}:${replyTarget.initialText}`}
                         value={replyText}
                         onChange={(t, ids) => {
@@ -332,6 +380,7 @@ export function CommentSection({
                           type="button"
                           size="sm"
                           variant="outline"
+                          disabled={sendingReply}
                           onClick={() => setReplyTarget(null)}
                         >
                           Huỷ
@@ -339,7 +388,10 @@ export function CommentSection({
                         <Button
                           type="button"
                           size="sm"
-                          disabled={!replyText.trim() || add.isPending}
+                          disabled={
+                            !canSendComment(replyText, replyImages) ||
+                            add.isPending
+                          }
                           onClick={submitReply}
                         >
                           Gửi
@@ -367,7 +419,10 @@ export function CommentSection({
         className="flex items-end gap-2"
       >
         <div className="min-w-0 flex-1">
-          <MentionTextarea
+          <CommentEditor
+            images={images}
+            onImagesChange={setImages}
+            disabled={sendingNew}
             value={text}
             onChange={(t, ids) => {
               setText(t);
@@ -382,7 +437,7 @@ export function CommentSection({
         <Button
           type="submit"
           size="icon"
-          disabled={!text.trim() || add.isPending}
+          disabled={!canSendComment(text, images) || add.isPending}
         >
           <Send className="h-4 w-4" />
         </Button>
@@ -399,12 +454,12 @@ export function CommentSection({
         title="Xoá bình luận?"
         description={
           deletingHasReplies
-            ? "Nội dung bình luận và lịch sử chỉnh sửa sẽ bị xoá, các phản hồi bên dưới vẫn được giữ lại."
+            ? "Nội dung, hình ảnh và lịch sử chỉnh sửa của bình luận sẽ bị xoá, các phản hồi bên dưới vẫn được giữ lại."
             : "Bình luận sẽ bị xoá vĩnh viễn."
         }
         confirmLabel="Xoá"
         destructive
-        onConfirm={() => deletingId && remove.mutate(deletingId)}
+        onConfirm={() => deletingComment && remove.mutate(deletingComment)}
       />
     </div>
   );
@@ -426,26 +481,10 @@ export function CommentHistoryDialog({
     !!comment,
   );
 
-  // Each history row holds the text that was replaced; the version that
-  // replaced it was written at that row's created_at. So version i was written
-  // at edits[i-1].created_at (the first at the comment's creation), and the
-  // live text at the last edit's time.
-  const versions = comment
-    ? [
-        ...edits.map((e, i) => ({
-          id: e.id,
-          content: e.content,
-          at: i === 0 ? comment.created_at : edits[i - 1].created_at,
-        })),
-        {
-          id: "current",
-          content: comment.content,
-          at: edits.length
-            ? edits[edits.length - 1].created_at
-            : (comment.edited_at ?? comment.created_at),
-        },
-      ].reverse()
-    : [];
+  const versions = comment ? commentHistory(comment, edits) : [];
+  // Mentions are known only for the current text. Rows that only changed images
+  // have no text, so it may be in an older row.
+  const currentText = versions.find((v) => v.content !== null);
 
   return (
     <Dialog open={!!comment} onOpenChange={(v) => !v && onClose()}>
@@ -460,18 +499,33 @@ export function CommentHistoryDialog({
             {versions.map((v, i) => (
               <li key={v.id} className="rounded-md border p-3">
                 <p className="text-xs text-muted-foreground">
-                  {i === 0 ? "Hiện tại" : "Phiên bản cũ"} ·{" "}
+                  {i === 0
+                    ? "Hiện tại · "
+                    : v.content !== null && "Phiên bản cũ · "}
                   {nameOf(comment?.user_id ?? null) ?? "Người dùng"} ·{" "}
                   {formatDateTime(v.at)}
                 </p>
-                <FormattedComment
-                  content={v.content}
-                  mentionedIds={
-                    i === 0 ? (comment?.mentioned_ids ?? []) : []
-                  }
-                  profiles={profiles}
-                  className="mt-1"
-                />
+                {v.content ? (
+                  <FormattedComment
+                    content={v.content}
+                    mentionedIds={
+                      v === currentText ? (comment?.mentioned_ids ?? []) : []
+                    }
+                    profiles={profiles}
+                    className="mt-1"
+                  />
+                ) : (
+                  v.content === "" && (
+                    <p className="mt-1 text-sm italic text-muted-foreground">
+                      (chỉ có ảnh)
+                    </p>
+                  )
+                )}
+                {v.imageChanges.map((change) => (
+                  <p key={change} className="mt-1 text-sm">
+                    {change}
+                  </p>
+                ))}
               </li>
             ))}
           </ol>

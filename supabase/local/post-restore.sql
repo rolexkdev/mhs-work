@@ -24,7 +24,8 @@ values ('task-attachments', 'task-attachments', false),
        ('avatars', 'avatars', true)
 on conflict (id) do nothing;
 
--- 1c. Storage policies (0002_storage.sql, 0006_profile_avatar.sql)
+-- 1c. Storage policies (0002_storage.sql, 0006_profile_avatar.sql,
+--     0043_comment_images.sql)
 drop policy if exists "attachments_read" on storage.objects;
 create policy "attachments_read" on storage.objects
   for select to authenticated
@@ -39,6 +40,15 @@ drop policy if exists "attachments_delete_own" on storage.objects;
 create policy "attachments_delete_own" on storage.objects
   for delete to authenticated
   using (bucket_id = 'task-attachments' and owner = auth.uid());
+
+drop policy if exists "comment_images_delete_admin" on storage.objects;
+create policy "comment_images_delete_admin" on storage.objects
+  for delete to authenticated
+  using (
+    bucket_id = 'task-attachments'
+    and name like 'comments/%'
+    and public.is_admin()
+  );
 
 drop policy if exists "avatars_read" on storage.objects;
 create policy "avatars_read" on storage.objects
