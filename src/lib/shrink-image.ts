@@ -5,6 +5,8 @@ export type ShrinkLimits = {
   maxHeight: number;
   /** A PNG over this size is stored as JPEG instead. */
   maxPngBytes: number;
+  /** A GIF up to this size is kept as it is, so it stays animated. */
+  maxGifBytes?: number;
 };
 
 const JPEG_QUALITY = 0.85;
@@ -50,6 +52,9 @@ export async function shrinkImage(
 ): Promise<ShrunkImage> {
   const bitmap = await createImageBitmap(file);
   try {
+    if (file.type === "image/gif" && file.size <= (limits.maxGifBytes ?? 0)) {
+      return { blob: file, width: bitmap.width, height: bitmap.height };
+    }
     let canvas = draw(bitmap, limits);
     let blob =
       file.type === "image/png" ? await toBlob(canvas, "image/png") : null;

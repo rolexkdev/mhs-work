@@ -33,6 +33,11 @@ export type CommentImageDraft = {
   file?: ShrunkImage;
 };
 
+const IMAGE_EXT: Record<string, string> = {
+  "image/png": "png",
+  "image/gif": "gif",
+};
+
 /** Best effort: a file left behind is not visible anywhere. */
 async function removeImageFiles(images: TaskCommentImage[]) {
   if (!images.length) return;
@@ -56,7 +61,7 @@ async function uploadNewImages(
   const images = await Promise.all(
     drafts.flatMap(({ file }) => file ?? []).map(async (file) => {
       const id = `${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
-      const ext = file.blob.type === "image/png" ? "png" : "jpg";
+      const ext = IMAGE_EXT[file.blob.type] ?? "jpg";
       const image: TaskCommentImage = {
         path: `comments/${taskId}/${userId}/${id}.${ext}`,
         width: file.width,
@@ -283,7 +288,7 @@ export function useDeleteComment(taskId: string) {
   });
 }
 
-/** Previous texts of a comment, oldest first. Fetched only while `enabled`. */
+/** Previous versions of a comment, oldest first. Fetched only while `enabled`. */
 export function useCommentEdits(commentId: string, enabled: boolean) {
   return useQuery({
     queryKey: queryKeys.taskCommentEdits(commentId),

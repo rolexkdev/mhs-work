@@ -170,6 +170,9 @@ export type TaskCommentEdit = Timestamps & {
   comment_id: string;
   content: string;
   edited_by: string | null;
+  /** Images added and removed by this edit (0043). */
+  images_added: number;
+  images_removed: number;
 };
 
 export type ReviewRequestStatus =

@@ -16,6 +16,7 @@ const IMAGE_LIMITS = {
   maxWidth: 2000,
   maxHeight: 2000,
   maxPngBytes: 1024 * 1024,
+  maxGifBytes: 5 * 1024 * 1024,
 };
 
 let nextKey = 0;
@@ -59,6 +60,15 @@ export function CommentEditor({
       source,
     }));
     onImagesChange((prev) => [...prev, ...added.map(({ key }) => ({ key }))]);
+
+    const largeGifs = accepted.filter(
+      (f) => f.type === "image/gif" && f.size > IMAGE_LIMITS.maxGifBytes,
+    );
+    if (largeGifs.length) {
+      toast.warning(
+        `${largeGifs.map((f) => f.name).join(", ")} nặng hơn 5 MB nên chỉ gửi được ảnh tĩnh.`,
+      );
+    }
 
     const unreadable: string[] = [];
     await Promise.all(
