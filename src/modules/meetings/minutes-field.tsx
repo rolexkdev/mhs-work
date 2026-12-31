@@ -9,13 +9,16 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { MINUTES_PROMPT } from "@/modules/meetings/minutes-prompt";
+import { useProfiles } from "@/modules/auth/use-profiles";
+import { buildMinutesContext } from "@/modules/meetings/minutes-context";
+import { buildMinutesPrompt } from "@/modules/meetings/minutes-prompt";
 import {
   looksLikeMinutesDocument,
   parseMarkdown,
   parseMinutesFile,
   type ParsedMinutes,
 } from "@/modules/meetings/parse-minutes";
+import { useTasks } from "@/modules/tasks/hooks";
 
 /** Meeting content: typed, pasted as Markdown, or read from a Word/Markdown file. */
 export function MinutesField({
@@ -27,6 +30,8 @@ export function MinutesField({
   onChange: (text: string) => void;
   onImported: (parsed: ParsedMinutes) => void;
 }) {
+  const profiles = useProfiles();
+  const tasks = useTasks();
   const fileRef = useRef<HTMLInputElement>(null);
   const [reading, setReading] = useState(false);
   const [preview, setPreview] = useState(false);
@@ -65,8 +70,17 @@ export function MinutesField({
   }
 
   async function copyPrompt() {
+    // Without the names the prompt would look fine but give wrong spellings
+    if (!profiles.data || !tasks.data) {
+      toast.error("Chưa tải được danh sách tên, vui lòng thử lại");
+      if (profiles.isError) void profiles.refetch();
+      if (tasks.isError) void tasks.refetch();
+      return;
+    }
     try {
-      await navigator.clipboard.writeText(MINUTES_PROMPT);
+      await navigator.clipboard.writeText(
+        buildMinutesPrompt(buildMinutesContext(profiles.data, tasks.data)),
+      );
       toast.success("Đã copy prompt, dán vào Claude/ChatGPT kèm file Word");
     } catch {
       toast.error("Không copy được prompt");
@@ -132,7 +146,7 @@ export function MinutesField({
       )}
 
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-        <span>Muốn AI tóm tắt biên bản: gửi prompt mẫu kèm file Word, rồi dán kết quả vào ô trên.</span>
+        <span>Muốn AI tóm tắt biên bản: gửi prompt mẫu kèm file Word, rồi dán kết quả vào ô trên. Prompt có kèm tên nhân viên, phòng ban, nhà thầu và công việc đang làm; xem mục “Cần xác nhận” rồi xoá trước khi lưu.</span>
         <button
           type="button"
           onClick={copyPrompt}
