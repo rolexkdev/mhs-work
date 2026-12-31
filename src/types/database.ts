@@ -164,15 +164,14 @@ export type TaskComment = Timestamps & {
   images: TaskCommentImage[];
 };
 
-/** Previous text of an edited comment (written by a trigger). */
+/** Previous text and images of an edited comment (written by a trigger). */
 export type TaskCommentEdit = Timestamps & {
   id: string;
   comment_id: string;
   content: string;
   edited_by: string | null;
-  /** Images added and removed by this edit (0043). */
-  images_added: number;
-  images_removed: number;
+  /** Images before the edit (0043); the files of removed ones are deleted. */
+  images: TaskCommentImage[];
 };
 
 export type ReviewRequestStatus =

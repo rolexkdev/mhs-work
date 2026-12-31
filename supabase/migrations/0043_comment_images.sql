@@ -6,8 +6,9 @@
 --   * A comment may have images and no text; notifications then show
 --     '[Hình ảnh]'.
 --   * Changing the images marks the comment as edited and adds a row to the
---     edit history: the text, and how many images were added and removed.
---     Removed images themselves are not kept.
+--     edit history with the previous text and image list, so the app can say
+--     which image was replaced or removed. The files of removed images are
+--     not kept.
 --   * Admins may delete files under comments/, because they may delete any
 --     comment. The app removes the files after the comment is changed.
 --
@@ -60,8 +61,10 @@ alter table public.task_comments
 
 -- ---------- Editing ----------
 alter table public.task_comment_edits
-  add column if not exists images_added   int not null default 0,
-  add column if not exists images_removed int not null default 0;
+  add column if not exists images jsonb not null default '[]'::jsonb,
+  -- Columns of an earlier draft of this migration.
+  drop column if exists images_added,
+  drop column if exists images_removed;
 
 create or replace function public.touch_task_comment()
 returns trigger
@@ -97,19 +100,8 @@ begin
       raise exception 'Comment content cannot be empty';
     end if;
     new.edited_at := now();
-    insert into public.task_comment_edits
-      (comment_id, content, edited_by, images_added, images_removed)
-    values (
-      old.id, old.content, auth.uid(),
-      (select count(*) from jsonb_array_elements(new.images) as n
-        where not exists (
-          select 1 from jsonb_array_elements(old.images) as o
-           where o ->> 'path' = n ->> 'path')),
-      (select count(*) from jsonb_array_elements(old.images) as o
-        where not exists (
-          select 1 from jsonb_array_elements(new.images) as n
-           where n ->> 'path' = o ->> 'path'))
-    );
+    insert into public.task_comment_edits (comment_id, content, images, edited_by)
+    values (old.id, old.content, old.images, auth.uid());
   end if;
 
   return new;
@@ -317,16 +309,16 @@ notify pgrst, 'reload schema';
 --     assert sqlerrm = 'Comment content cannot be empty', sqlerrm;
 --   end;
 --
---   -- An image change marks the comment as edited and is counted in the history.
+--   -- An image change marks the comment as edited; the history keeps the old list.
 --   update public.task_comments
 --      set images = replace((v_img || v_img)::text, 'a-1.png', 'b-1.png')::jsonb
 --    where id = v_id;
 --   select * into v_row from public.task_comments where id = v_id;
 --   assert v_row.edited_at is not null, 'edited_at';
---   assert (select images_added = 2 and images_removed = 1 and content = ''
+--   assert (select images = v_img and content = ''
 --             from public.task_comment_edits where comment_id = v_id), 'history of images';
 --   update public.task_comments set content = 'text' where id = v_id;
---   assert (select count(*) = 2 and min(images_added + images_removed) = 0
+--   assert (select count(*) = 2 and bool_or(images = v_row.images)
 --             from public.task_comment_edits where comment_id = v_id), 'history of text';
 --
 --   -- Somebody else's image is rejected.

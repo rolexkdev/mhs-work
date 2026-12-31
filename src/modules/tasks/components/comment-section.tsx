@@ -23,11 +23,8 @@ import {
   useUpdateComment,
   type CommentImageDraft,
 } from "@/modules/tasks/comment-hooks";
-import type {
-  TaskComment,
-  TaskCommentEdit,
-  TaskCommentImage,
-} from "@/types/database";
+import { commentHistory } from "@/modules/tasks/comment-history";
+import type { TaskComment, TaskCommentImage } from "@/types/database";
 import { CommentEditor, canSendComment } from "./comment-editor";
 import { CommentImages } from "./comment-images";
 import { FormattedComment } from "./formatted-comment";
@@ -468,16 +465,6 @@ export function CommentSection({
   );
 }
 
-/** "thêm 2, gỡ 1"; empty when the edit did not change images. */
-function imageChange(edit: TaskCommentEdit | undefined): string {
-  return [
-    edit?.images_added ? `thêm ${edit.images_added}` : "",
-    edit?.images_removed ? `gỡ ${edit.images_removed}` : "",
-  ]
-    .filter(Boolean)
-    .join(", ");
-}
-
 /** Every version of an edited comment, newest first; visible to everyone. */
 export function CommentHistoryDialog({
   comment,
@@ -494,26 +481,9 @@ export function CommentHistoryDialog({
     !!comment,
   );
 
-  // Each history row holds the text that was replaced; the version that
-  // replaced it was written at that row's created_at. So version i was written
-  // at edits[i-1].created_at (the first at the comment's creation), by an edit
-  // that added and removed the images counted in that row.
-  const versions = comment
-    ? [
-        ...edits.map((e, i) => ({
-          id: e.id,
-          content: e.content,
-          at: i === 0 ? comment.created_at : edits[i - 1].created_at,
-          images: imageChange(edits[i - 1]),
-        })),
-        {
-          id: "current",
-          content: comment.content,
-          at: comment.edited_at ?? comment.created_at,
-          images: imageChange(edits[edits.length - 1]),
-        },
-      ].reverse()
-    : [];
+  const versions = comment ? commentHistory(comment, edits) : [];
+  // Rows that only changed images have no text, so this may be an older row.
+  const currentText = versions.find((v) => v.content !== null);
 
   return (
     <Dialog open={!!comment} onOpenChange={(v) => !v && onClose()}>
@@ -525,10 +495,11 @@ export function CommentHistoryDialog({
           <p className="text-sm text-muted-foreground">Đang tải...</p>
         ) : (
           <ol className="space-y-3">
-            {versions.map((v, i) => (
+            {versions.map((v) => (
               <li key={v.id} className="rounded-md border p-3">
                 <p className="text-xs text-muted-foreground">
-                  {i === 0 ? "Hiện tại" : "Phiên bản cũ"} ·{" "}
+                  {v.content !== null &&
+                    (v === currentText ? "Hiện tại · " : "Phiên bản cũ · ")}
                   {nameOf(comment?.user_id ?? null) ?? "Người dùng"} ·{" "}
                   {formatDateTime(v.at)}
                 </p>
@@ -536,21 +507,23 @@ export function CommentHistoryDialog({
                   <FormattedComment
                     content={v.content}
                     mentionedIds={
-                      i === 0 ? (comment?.mentioned_ids ?? []) : []
+                      v === currentText ? (comment?.mentioned_ids ?? []) : []
                     }
                     profiles={profiles}
                     className="mt-1"
                   />
                 ) : (
-                  <p className="mt-1 text-sm italic text-muted-foreground">
-                    (chỉ có ảnh)
-                  </p>
+                  v.content === "" && (
+                    <p className="mt-1 text-sm italic text-muted-foreground">
+                      (chỉ có ảnh)
+                    </p>
+                  )
                 )}
-                {v.images && (
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    Ảnh: {v.images}
+                {v.imageChanges.map((change) => (
+                  <p key={change} className="mt-1 text-sm">
+                    {change}
                   </p>
-                )}
+                ))}
               </li>
             ))}
           </ol>
