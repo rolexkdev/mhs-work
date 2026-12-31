@@ -29,6 +29,7 @@ export function MentionTextarea({
   minRows = 1,
   submitOnEnter = false,
   onSubmit,
+  toolbarEnd,
   className,
 }: {
   value: string;
@@ -40,6 +41,8 @@ export function MentionTextarea({
   minRows?: number;
   submitOnEnter?: boolean;
   onSubmit?: () => void;
+  /** Extra toolbar buttons after the formatting ones. */
+  toolbarEnd?: React.ReactNode;
   className?: string;
 }) {
   const { data: profiles = [] } = useProfiles();
@@ -195,6 +198,7 @@ export function MentionTextarea({
         minRows={minRows}
         textareaRef={textareaRef}
         wrapTextarea={(el) => <PopoverAnchor asChild>{el}</PopoverAnchor>}
+        toolbarEnd={toolbarEnd}
         className={className}
       />
       <PopoverContent

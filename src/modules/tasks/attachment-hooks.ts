@@ -11,7 +11,7 @@ import { friendlyError } from "@/lib/errors";
 import { fileSizeError } from "@/lib/upload";
 import type { TaskAttachment } from "@/types/database";
 
-const BUCKET = "task-attachments";
+export const ATTACHMENT_BUCKET = "task-attachments";
 const key = (taskId: string) => ["attachments", taskId] as const;
 
 /**
@@ -68,7 +68,7 @@ export function useUploadAttachment(taskId: string) {
 
       const path = `${taskId}/${Date.now()}-${storageSafeName(file.name)}`;
       const { error: upErr } = await supabase.storage
-        .from(BUCKET)
+        .from(ATTACHMENT_BUCKET)
         .upload(path, file);
       if (upErr) throw upErr;
 
@@ -93,7 +93,7 @@ export function useDeleteAttachment(taskId: string) {
   return useMutation({
     mutationFn: async (att: TaskAttachment) => {
       const supabase = createClient();
-      await supabase.storage.from(BUCKET).remove([att.file_url]);
+      await supabase.storage.from(ATTACHMENT_BUCKET).remove([att.file_url]);
       const { error } = await supabase
         .from("task_attachments")
         .delete()
@@ -112,7 +112,7 @@ export function useDeleteAttachment(taskId: string) {
 export async function getAttachmentUrl(path: string): Promise<string | null> {
   const supabase = createClient();
   const { data, error } = await supabase.storage
-    .from(BUCKET)
+    .from(ATTACHMENT_BUCKET)
     .createSignedUrl(path, 60 * 60);
   if (error) return null;
   return data.signedUrl;

@@ -10,9 +10,91 @@ import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
 import { queryKeys } from "@/lib/query-keys";
 import { friendlyError } from "@/lib/errors";
-import type { TaskComment, TaskCommentEdit } from "@/types/database";
+import type { ShrunkImage } from "@/lib/shrink-image";
+import { ATTACHMENT_BUCKET, getAttachmentUrl } from "@/modules/tasks/attachment-hooks";
+import type {
+  TaskComment,
+  TaskCommentEdit,
+  TaskCommentImage,
+} from "@/types/database";
 
 const key = queryKeys.taskComments;
+
+/** Also enforced by a check constraint (0043). */
+export const MAX_COMMENT_IMAGES = 5;
+
+/**
+ * Image in a comment box: already saved with the comment, or a new file that
+ * is uploaded on send. Neither is set while the file is being read.
+ */
+export type CommentImageDraft = {
+  key: string;
+  saved?: TaskCommentImage;
+  file?: ShrunkImage;
+};
+
+/** Best effort: a file left behind is not visible anywhere. */
+async function removeImageFiles(images: TaskCommentImage[]) {
+  if (!images.length) return;
+  await createClient()
+    .storage.from(ATTACHMENT_BUCKET)
+    .remove(images.map((i) => i.path));
+}
+
+/** Uploads the new files of a comment box; on failure none of them is kept. */
+async function uploadDraftImages(taskId: string, drafts: CommentImageDraft[]) {
+  const bucket = createClient().storage.from(ATTACHMENT_BUCKET);
+  const uploaded: TaskCommentImage[] = [];
+  let failure: unknown = null;
+  const images = await Promise.all(
+    drafts.map(async ({ saved, file }) => {
+      if (saved) return saved;
+      if (!file) throw new Error("Ảnh chưa được đọc xong.");
+      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+      const ext = file.blob.type === "image/png" ? "png" : "jpg";
+      const image: TaskCommentImage = {
+        path: `comments/${taskId}/${id}.${ext}`,
+        width: file.width,
+        height: file.height,
+      };
+      const { error } = await bucket.upload(image.path, file.blob);
+      if (error) failure = error;
+      else uploaded.push(image);
+      return image;
+    }),
+  );
+  if (failure) {
+    await removeImageFiles(uploaded);
+    throw failure;
+  }
+  return { images, uploaded };
+}
+
+/**
+ * Cleans up after a comment that was not saved. Without an error code the
+ * request may have reached the database, so the files are kept.
+ */
+async function discardUploads(
+  error: { code?: string },
+  uploaded: TaskCommentImage[],
+) {
+  if (error.code) await removeImageFiles(uploaded);
+}
+
+/** Signed URL of a comment image; renewed before it expires (1 hour). */
+export function useCommentImageUrl(path: string) {
+  return useQuery({
+    queryKey: queryKeys.commentImageUrl(path),
+    queryFn: async () => {
+      const url = await getAttachmentUrl(path);
+      if (!url) throw new Error("Không tải được ảnh.");
+      return url;
+    },
+    staleTime: 50 * 60_000,
+    refetchOnWindowFocus: true,
+    retry: 1,
+  });
+}
 
 export function useComments(taskId: string | null) {
   const qc = useQueryClient();
@@ -64,24 +146,32 @@ export function useAddComment(taskId: string) {
       content,
       parentId = null,
       mentionedIds = [],
+      images: drafts = [],
     }: {
       content: string;
       parentId?: string | null;
       mentionedIds?: string[];
+      images?: CommentImageDraft[];
     }) => {
       const supabase = createClient();
       const {
         data: { user },
       } = await supabase.auth.getUser();
       if (!user) throw new Error("Chưa đăng nhập");
+      const { images, uploaded } = await uploadDraftImages(taskId, drafts);
       const { error } = await supabase.from("task_comments").insert({
         task_id: taskId,
         user_id: user.id,
         content,
         parent_id: parentId,
         mentioned_ids: mentionedIds,
+        // Left out when empty, so text comments also work before 0043 is applied.
+        ...(images.length ? { images } : {}),
       });
-      if (error) throw error;
+      if (error) {
+        await discardUploads(error, uploaded);
+        throw error;
+      }
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: key(taskId) });
@@ -97,17 +187,35 @@ export function useUpdateComment(taskId: string) {
       id,
       content,
       mentionedIds,
+      images: drafts,
+      savedImages,
     }: {
       id: string;
       content: string;
       mentionedIds: string[];
+      images: CommentImageDraft[];
+      /** Images of the comment before this edit. */
+      savedImages: TaskCommentImage[];
     }) => {
       const supabase = createClient();
+      const { images, uploaded } = await uploadDraftImages(taskId, drafts);
+      // single(): when no row was changed, the removed images must stay.
       const { error } = await supabase
         .from("task_comments")
-        .update({ content, mentioned_ids: mentionedIds })
-        .eq("id", id);
-      if (error) throw error;
+        .update({
+          content,
+          mentioned_ids: mentionedIds,
+          ...(images.length || savedImages.length ? { images } : {}),
+        })
+        .eq("id", id)
+        .select("id")
+        .single();
+      if (error) {
+        await discardUploads(error, uploaded);
+        throw error;
+      }
+      const kept = new Set(images.map((i) => i.path));
+      void removeImageFiles(savedImages.filter((i) => !kept.has(i.path)));
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: key(taskId) });
@@ -119,12 +227,13 @@ export function useUpdateComment(taskId: string) {
 export function useDeleteComment(taskId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (id: string) => {
+    mutationFn: async ({ id, images }: Pick<TaskComment, "id" | "images">) => {
       const supabase = createClient();
       const { error } = await supabase.rpc("comment_delete", {
         p_comment_id: id,
       });
       if (error) throw error;
+      void removeImageFiles(images ?? []);
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: key(taskId) });

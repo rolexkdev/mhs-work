@@ -58,6 +58,7 @@ export function FormatTextarea({
   recalcKey,
   textareaRef,
   wrapTextarea,
+  toolbarEnd,
   className,
 }: {
   id?: string;
@@ -73,6 +74,8 @@ export function FormatTextarea({
   textareaRef?: React.Ref<HTMLTextAreaElement>;
   /** Lets callers wrap the underlying textarea (e.g. Radix PopoverAnchor). */
   wrapTextarea?: (node: React.ReactElement) => React.ReactNode;
+  /** Extra buttons after the formatting ones. */
+  toolbarEnd?: React.ReactNode;
   className?: string;
 }) {
   const innerRef = useRef<HTMLTextAreaElement | null>(null);
@@ -191,6 +194,7 @@ export function FormatTextarea({
             <Icon className="h-3.5 w-3.5" />
           </button>
         ))}
+        {toolbarEnd}
       </div>
       {wrapTextarea ? wrapTextarea(textarea) : textarea}
     </div>
